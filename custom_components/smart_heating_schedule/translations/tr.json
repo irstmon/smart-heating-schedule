@@ -38,6 +38,14 @@
           "home": "Evde",
           "away": "Dışarıda"
         }
+      },
+      "room_presence": {
+        "name": "Ev durumu",
+        "state": {
+          "house": "Evle aynı",
+          "home": "Evde",
+          "away": "Dışarıda"
+        }
       }
     },
     "sensor": {

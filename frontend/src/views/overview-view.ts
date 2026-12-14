@@ -1,8 +1,19 @@
-import { mdiHome, mdiMapMarkerRadius, mdiMenu, mdiPlus, mdiThermostat, mdiWalk } from "@mdi/js";
+import {
+  mdiArrowDown,
+  mdiArrowUp,
+  mdiDrag,
+  mdiHome,
+  mdiMapMarkerRadius,
+  mdiMenu,
+  mdiPlus,
+  mdiSort,
+  mdiThermostat,
+  mdiWalk,
+} from "@mdi/js";
 import { css, html, LitElement, nothing } from "lit";
 import { property, state } from "lit/decorators.js";
 
-import { addRoom, saveRoom, setPresenceMode } from "../api";
+import { addRoom, reorderRooms, saveRoom, setPresenceMode } from "../api";
 import "../components/resume-row";
 import "../components/schedule-bar";
 import "../components/segment-control";
@@ -13,7 +24,7 @@ import type { Localize } from "../localize";
 import { blocksForWeekday } from "../schedule";
 import { manualChangeText, roomStatusText } from "../status";
 import { renderSwitch, sharedStyles, toolbarStyles } from "../styles";
-import { formatTemperature, limitsFor } from "../temperature";
+import { formatTemperature, limitsFor, roomTemperature } from "../temperature";
 import type { HomeAssistant, PanelState, PresenceMode, Room } from "../types";
 
 /** All scheduled thermostats with today's timeline, plus the Home/Away control. */
@@ -26,6 +37,10 @@ export class OverviewView extends LitElement {
   @property({ attribute: false }) localize!: Localize;
 
   @state() private _addOpen = false;
+  @state() private _reordering = false;
+  /** The order while reordering, ahead of the server. */
+  @state() private _order: string[] | null = null;
+  @state() private _dragging: string | null = null;
 
   private get _readOnly() {
     return !this.hass.user?.is_admin;
@@ -56,6 +71,111 @@ export class OverviewView extends LitElement {
     return this.localize(presence.detected_home ? "presence.detected_home" : "presence.detected_away");
   }
 
+  /** Entity ids in the order to show; local changes win while reordering. */
+  private _orderedIds(): string[] {
+    const ids = this.state.rooms.map((room) => room.entity_id);
+    if (!this._order) return ids;
+    const kept = this._order.filter((id) => ids.includes(id));
+    return [...kept, ...ids.filter((id) => !kept.includes(id))];
+  }
+
+  private _setOrder(order: string[], save: boolean) {
+    this._order = order;
+    if (save) this._call(reorderRooms(this.hass, order));
+  }
+
+  private _move(index: number, delta: number) {
+    const order = [...this._orderedIds()];
+    const [id] = order.splice(index, 1);
+    order.splice(index + delta, 0, id);
+    this._setOrder(order, true);
+    // Keep the focus on the button that was pressed, now in another row.
+    // At the top or bottom that button is disabled: focus the other one.
+    this.updateComplete.then(() => {
+      const row = this.renderRoot.querySelector(`li[data-id="${CSS.escape(id)}"]`);
+      const pressed = row?.querySelector<HTMLElement & { disabled?: boolean }>(delta < 0 ? ".up" : ".down");
+      const other = row?.querySelector<HTMLElement>(delta < 0 ? ".down" : ".up");
+      (pressed && !pressed.disabled ? pressed : other)?.focus();
+    });
+  }
+
+  /** Drag a row by its handle; works with mouse, pen and touch. */
+  private _dragStart(ev: PointerEvent, id: string) {
+    ev.preventDefault();
+    const handle = ev.currentTarget as HTMLElement;
+    handle.setPointerCapture(ev.pointerId);
+    const before = this._orderedIds();
+    this._dragging = id;
+    const move = (moveEv: PointerEvent) => {
+      const rows = [...this.renderRoot.querySelectorAll<HTMLElement>("li[data-id]")];
+      const others = rows.filter((row) => row.dataset.id !== id);
+      const index = others.filter((row) => {
+        const rect = row.getBoundingClientRect();
+        return rect.top + rect.height / 2 < moveEv.clientY;
+      }).length;
+      const order = others.map((row) => row.dataset.id!);
+      order.splice(index, 0, id);
+      if (order.join() !== this._orderedIds().join()) this._setOrder(order, false);
+    };
+    const end = () => {
+      handle.removeEventListener("pointermove", move);
+      handle.removeEventListener("pointerup", end);
+      handle.removeEventListener("pointercancel", end);
+      this._dragging = null;
+      const order = this._orderedIds();
+      if (order.join() !== before.join()) this._setOrder(order, true);
+    };
+    handle.addEventListener("pointermove", move);
+    handle.addEventListener("pointerup", end);
+    handle.addEventListener("pointercancel", end);
+  }
+
+  private _renderReorder() {
+    const ids = this._orderedIds();
+    return html`<ha-card class="reorder">
+      <p class="secondary">${this.localize("overview.reorder_text")}</p>
+      <ul>
+        ${ids.map(
+          (id, index) => html`<li data-id=${id} class=${this._dragging === id ? "dragging" : ""}>
+            <span
+              class="handle"
+              title=${this.localize("overview.drag")}
+              @pointerdown=${(ev: PointerEvent) => this._dragStart(ev, id)}
+            >
+              <ha-svg-icon .path=${mdiDrag}></ha-svg-icon>
+            </span>
+            <span class="reorder-text">
+              <span class="name">${entityName(this.hass, id)}</span>
+              <span class="secondary area">${areaName(this.hass, id) ?? this.localize("overview.no_area")}</span>
+            </span>
+            <ha-icon-button
+              class="up"
+              .path=${mdiArrowUp}
+              .label=${this.localize("overview.move_up")}
+              .disabled=${index === 0}
+              @click=${() => this._move(index, -1)}
+            ></ha-icon-button>
+            <ha-icon-button
+              class="down"
+              .path=${mdiArrowDown}
+              .label=${this.localize("overview.move_down")}
+              .disabled=${index === ids.length - 1}
+              @click=${() => this._move(index, 1)}
+            ></ha-icon-button>
+          </li>`,
+        )}
+      </ul>
+      <div class="add">
+        <button class="filled-button" @click=${() => this._stopReordering()}>${this.localize("common.done")}</button>
+      </div>
+    </ha-card>`;
+  }
+
+  private _stopReordering() {
+    this._reordering = false;
+    this._order = null;
+  }
+
   protected render() {
     const showMenu = this.narrow || this.hass.dockedSidebar === "always_hidden";
     const scheduled = new Set(this.state.rooms.map((room) => room.entity_id));
@@ -72,6 +192,14 @@ export class OverviewView extends LitElement {
             ></ha-icon-button>`
           : nothing}
         <div class="title">${this.localize("title")}</div>
+        ${!this._readOnly && this.state.rooms.length > 1
+          ? html`<ha-icon-button
+              class=${this._reordering ? "active" : ""}
+              .path=${mdiSort}
+              .label=${this.localize("overview.reorder")}
+              @click=${() => (this._reordering ? this._stopReordering() : (this._reordering = true))}
+            ></ha-icon-button>`
+          : nothing}
       </div>
 
       <div class="content">
@@ -94,7 +222,9 @@ export class OverviewView extends LitElement {
           ></shs-segment-control>
         </ha-card>
 
-        ${this.state.rooms.length
+        ${this._reordering && this.state.rooms.length > 1
+          ? this._renderReorder()
+          : this.state.rooms.length
           ? html`<div class="rooms">${this.state.rooms.map((room) => this._renderRoom(room))}</div>`
           : html`<ha-card class="empty">
               <ha-svg-icon .path=${mdiThermostat}></ha-svg-icon>
@@ -103,6 +233,8 @@ export class OverviewView extends LitElement {
             </ha-card>`}
         ${this._readOnly
           ? html`<p class="secondary notice">${this.localize("read_only")}</p>`
+          : this._reordering
+          ? nothing
           : html`<div class="add">
               <button class="filled-button" @click=${() => (this._addOpen = true)}>
                 <ha-svg-icon .path=${mdiPlus}></ha-svg-icon>${this.localize("overview.add")}
@@ -130,7 +262,8 @@ export class OverviewView extends LitElement {
     const language = this.hass.locale.language;
     const h12 = uses12h(this.hass);
     const now = zonedTime(new Date(), this.hass.config.time_zone);
-    const week = room[this.state.presence.profile];
+    const profile = room.status.profile;
+    const week = room[profile];
     const blocks = blocksForWeekday(week, now.weekday);
     const status = roomStatusText(room, this.localize, {
       unit,
@@ -139,15 +272,25 @@ export class OverviewView extends LitElement {
       language,
       timeZone: this.hass.config.time_zone,
     });
-    const current = stateObj?.attributes.current_temperature;
+    const current = roomTemperature(this.hass.states, room, unit);
     const area = areaName(this.hass, room.entity_id);
+    // Rooms that don't use the house's profile say which one they use.
+    const ownProfile = room.presence !== "house" || profile !== this.state.presence.profile;
     const open = () => navigate(`${this.prefix}/room/${room.entity_id}`);
 
     return html`<ha-card class="room ${room.enabled ? "" : "disabled"}">
       <div class="room-header">
         <button class="room-title" @click=${open}>
           <span class="name">${entityName(this.hass, room.entity_id)}</span>
-          <span class="secondary area">${area ?? this.localize("overview.no_area")}</span>
+          <span class="secondary area"
+            >${area ?? this.localize("overview.no_area")}${ownProfile
+              ? html` · <span class="own-profile"
+                    ><ha-svg-icon .path=${profile === "away" ? mdiWalk : mdiHome}></ha-svg-icon>${this.localize(
+                      `presence.${profile}`,
+                    )}</span
+                  >`
+              : nothing}</span
+          >
         </button>
         ${renderSwitch(
           room.enabled,
@@ -158,9 +301,11 @@ export class OverviewView extends LitElement {
       </div>
       <button class="room-body" @click=${open} aria-label=${entityName(this.hass, room.entity_id)}>
         <div class="climate">
-          ${typeof current === "number"
+          ${current !== null
             ? html`<span class="current">${formatTemperature(current, unit, 0.1, false, language)}</span>`
-            : html`<span class="secondary">${stateObj?.state === "unavailable" ? stateObj.state : "—"}</span>`}
+            : html`<span class="secondary"
+                >${!room.temperature_sensor && stateObj?.state === "unavailable" ? stateObj.state : "—"}</span
+              >`}
         </div>
         <shs-schedule-bar
           .blocks=${blocks}
@@ -273,6 +418,65 @@ export class OverviewView extends LitElement {
       }
       .area {
         font-size: 14px;
+      }
+      .own-profile {
+        white-space: nowrap;
+      }
+      /* Keep the line as tall as the other cards' area line. */
+      .own-profile ha-svg-icon {
+        --mdc-icon-size: 14px;
+        height: 14px;
+        margin-inline-end: 2px;
+        vertical-align: -2px;
+        width: 14px;
+      }
+      .toolbar ha-icon-button.active {
+        background: color-mix(in srgb, currentColor 16%, transparent);
+        border-radius: 50%;
+      }
+      .reorder {
+        margin: 0 auto;
+        max-width: 600px;
+        padding: 16px;
+        width: 100%;
+        box-sizing: border-box;
+      }
+      .reorder p {
+        margin: 0 0 8px;
+      }
+      .reorder ul {
+        list-style: none;
+        margin: 0 0 16px;
+        padding: 0;
+      }
+      .reorder li {
+        align-items: center;
+        border-radius: 8px;
+        display: flex;
+        gap: 8px;
+        padding: 4px 0;
+      }
+      .reorder li.dragging {
+        background: color-mix(in srgb, var(--primary-color) 12%, transparent);
+      }
+      .handle {
+        color: var(--secondary-text-color);
+        cursor: grab;
+        display: flex;
+        padding: 8px;
+        touch-action: none;
+      }
+      li.dragging .handle {
+        cursor: grabbing;
+      }
+      .reorder-text {
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        min-width: 0;
+      }
+      .reorder-text .name {
+        font-size: 16px;
       }
       .room-body {
         display: flex;

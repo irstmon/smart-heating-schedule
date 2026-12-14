@@ -38,6 +38,14 @@
           "home": "Em casa",
           "away": "Fora"
         }
+      },
+      "room_presence": {
+        "name": "Presença",
+        "state": {
+          "house": "Como a casa",
+          "home": "Em casa",
+          "away": "Fora"
+        }
       }
     },
     "sensor": {

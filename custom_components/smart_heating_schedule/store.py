@@ -12,6 +12,7 @@ import voluptuous as vol
 from .const import (
     PRESENCE_AUTO,
     PRESENCE_MODES,
+    PROFILES,
     RUNTIME_STORAGE_KEY,
     RUNTIME_STORAGE_VERSION,
     SAVE_DELAY,
@@ -40,8 +41,13 @@ class ScheduleStore:
         self.unit: str = hass.config.units.temperature_unit
         self.rooms: dict[str, RoomSchedule] = {}
         self.presence_mode: str = PRESENCE_AUTO
+        # entity_id -> "home" or "away" for rooms that don't follow the house.
+        self.room_presence: dict[str, str] = {}
         # entity_id -> {"key": segment key, "profile": ..., "temperature": ...}
         self.last_applied: dict[str, dict[str, Any]] = {}
+        # entity_id -> {"since": ISO time, "until": ISO time or None} for
+        # thermostats that were changed by hand.
+        self.manual: dict[str, dict[str, Any]] = {}
 
     async def async_load(self) -> None:
         """Load data from disk, converting temperatures if the unit system changed."""
@@ -63,6 +69,16 @@ class ScheduleStore:
         runtime = await self._runtime_store.async_load() or {}
         if runtime.get("presence_mode") in PRESENCE_MODES:
             self.presence_mode = runtime["presence_mode"]
+        self.room_presence = {
+            entity_id: mode
+            for entity_id, mode in runtime.get("room_presence", {}).items()
+            if entity_id in self.rooms and mode in PROFILES
+        }
+        self.manual = {
+            entity_id: manual
+            for entity_id, manual in runtime.get("manual", {}).items()
+            if entity_id in self.rooms
+        }
         if not converted:
             self.last_applied = dict(runtime.get("last_applied", {}))
         else:
@@ -84,7 +100,12 @@ class ScheduleStore:
         }
 
     def _runtime_to_save(self) -> dict[str, Any]:
-        return {"presence_mode": self.presence_mode, "last_applied": self.last_applied}
+        return {
+            "presence_mode": self.presence_mode,
+            "room_presence": self.room_presence,
+            "last_applied": self.last_applied,
+            "manual": self.manual,
+        }
 
     async def async_flush(self) -> None:
         """Write both files now, e.g. before the entry is reloaded."""

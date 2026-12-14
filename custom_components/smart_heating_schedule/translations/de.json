@@ -38,6 +38,14 @@
           "home": "Zuhause",
           "away": "Abwesend"
         }
+      },
+      "room_presence": {
+        "name": "Anwesenheit",
+        "state": {
+          "house": "Wie das Haus",
+          "home": "Zuhause",
+          "away": "Abwesend"
+        }
       }
     },
     "sensor": {

@@ -38,6 +38,14 @@
           "home": "Home",
           "away": "Away"
         }
+      },
+      "room_presence": {
+        "name": "Presence",
+        "state": {
+          "house": "Follow house",
+          "home": "Home",
+          "away": "Away"
+        }
       }
     },
     "sensor": {

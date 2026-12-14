@@ -54,6 +54,28 @@ def test_round_trip() -> None:
     assert room_from_dict(data) == room
 
 
+def test_room_settings() -> None:
+    room = default_room("climate.a", "°C")
+    data = room.as_dict()
+
+    # Schedules stored by 0.2.0 have no settings: they get the defaults.
+    old = {key: data[key] for key in ("entity_id", "enabled", "home", "away")}
+    assert room_from_dict(old) == room
+    assert room.manual_change == "next_block"
+    assert room.presence_entity is None
+    assert room.temperature_sensor is None
+
+    data |= {
+        "presence_entity": "person.a",
+        "manual_change": "timer",
+        "manual_duration": 90,
+        "temperature_sensor": "sensor.a_temperature",
+    }
+    assert room_from_dict(data).as_dict() == data
+    with pytest.raises(vol.Invalid):
+        room_from_dict({**data, "temperature_sensor": "climate.a"})
+
+
 def test_week_requires_all_days() -> None:
     data = default_room("climate.a", "°C").home.as_dict()
     del data["days"]["wed"]

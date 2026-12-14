@@ -38,6 +38,14 @@
           "home": "W domu",
           "away": "Poza domem"
         }
+      },
+      "room_presence": {
+        "name": "Obecność",
+        "state": {
+          "house": "Jak cały dom",
+          "home": "W domu",
+          "away": "Poza domem"
+        }
       }
     },
     "sensor": {

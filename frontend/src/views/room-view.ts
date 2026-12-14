@@ -3,6 +3,7 @@ import {
   mdiCalendar,
   mdiCalendarExport,
   mdiCalendarWeek,
+  mdiCog,
   mdiDeleteOutline,
   mdiHome,
   mdiWalk,
@@ -17,6 +18,7 @@ import "../components/dialog";
 import "../components/segment-control";
 import "../dialogs/block-dialog";
 import "../dialogs/entity-picker-dialog";
+import "../dialogs/room-settings-dialog";
 import { firstWeekday, uses12h, weekdayName, zonedTime } from "../format";
 import { canTurnOff, entityName, navigate, safeCustomElement, showToast } from "../ha";
 import type { Localize } from "../localize";
@@ -49,6 +51,7 @@ export class RoomView extends LitElement {
   @state() private _copyOpen = false;
   @state() private _removeOpen = false;
   @state() private _dailyConfirmOpen = false;
+  @state() private _settingsOpen = false;
 
   private _initialized = false;
 
@@ -58,6 +61,8 @@ export class RoomView extends LitElement {
       this._optimistic = {};
       if (!this._initialized) {
         this._initialized = true;
+        // Open on the schedule the room uses now.
+        this._profile = this.room.status.profile;
         this._expanded = new Set([this._today]);
         this._dailyMode = allDaysEqual(this._week);
       }
@@ -131,6 +136,16 @@ export class RoomView extends LitElement {
     }
   }
 
+  /** Says when the room does not simply follow the house's presence. */
+  private _presenceNote(): string | null {
+    const { presence, presence_entity } = this.room;
+    if (presence !== "house") return this.localize(`room.presence_${presence}`);
+    if (presence_entity && this.state.presence.mode === "auto") {
+      return this.localize("room.presence_from", { name: entityName(this.hass, presence_entity) });
+    }
+    return null;
+  }
+
   protected render() {
     const stateObj = this.hass.states[this.room.entity_id];
     const unit = this.state.unit;
@@ -149,6 +164,8 @@ export class RoomView extends LitElement {
       timeZone: this.hass.config.time_zone,
     });
     const readOnly = this._readOnly;
+    const activeProfile = this.room.status.profile;
+    const presenceNote = this._presenceNote();
     const dialogBlocks = this._blockDialog ? week.days[this._blockDialog.day] : [];
 
     return html`
@@ -159,6 +176,11 @@ export class RoomView extends LitElement {
           @click=${() => navigate(this.prefix)}
         ></ha-icon-button>
         <div class="title">${name}</div>
+        <ha-icon-button
+          .path=${mdiCog}
+          .label=${this.localize("settings.title")}
+          @click=${() => (this._settingsOpen = true)}
+        ></ha-icon-button>
         ${readOnly
           ? nothing
           : html`<ha-icon-button
@@ -179,6 +201,7 @@ export class RoomView extends LitElement {
             <div>
               <div class="summary-title">${this.localize("room.enabled")}</div>
               <div class="${status.error ? "error" : "secondary"}">${status.text}</div>
+              ${presenceNote ? html`<div class="secondary">${presenceNote}</div>` : nothing}
             </div>
             ${renderSwitch(
               this.room.enabled,
@@ -249,7 +272,7 @@ export class RoomView extends LitElement {
               .expanded=${this._dailyExpanded}
               .readOnly=${readOnly}
               .hideCopyPaste=${true}
-              .now=${this._profile === this.state.presence.profile ? now.minutes : null}
+              .now=${this._profile === activeProfile ? now.minutes : null}
               .localize=${this.localize}
               @toggle=${() => (this._dailyExpanded = !this._dailyExpanded)}
               @edit-block=${(ev: CustomEvent) => (this._blockDialog = { day: today, index: ev.detail.index })}
@@ -267,7 +290,7 @@ export class RoomView extends LitElement {
                 .expanded=${this._expanded.has(day)}
                 .readOnly=${readOnly}
                 .canPaste=${this._canPaste}
-                .now=${day === today && this._profile === this.state.presence.profile ? now.minutes : null}
+                .now=${day === today && this._profile === activeProfile ? now.minutes : null}
                 .localize=${this.localize}
                 @toggle=${() => this._toggle(day)}
                 @edit-block=${(ev: CustomEvent) => (this._blockDialog = { day, index: ev.detail.index })}
@@ -313,6 +336,16 @@ export class RoomView extends LitElement {
         @closed=${() => (this._copyOpen = false)}
         @picked=${(ev: CustomEvent) => this._copyToRooms(ev.detail.entityIds)}
       ></shs-entity-picker-dialog>
+
+      <shs-room-settings-dialog
+        .hass=${this.hass}
+        .open=${this._settingsOpen}
+        .room=${this.room}
+        .housePresenceEntity=${this.state.presence.entity_id}
+        .readOnly=${readOnly}
+        .localize=${this.localize}
+        @closed=${() => (this._settingsOpen = false)}
+      ></shs-room-settings-dialog>
 
       <shs-dialog
         .open=${this._removeOpen}

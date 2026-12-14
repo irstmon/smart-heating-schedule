@@ -8,9 +8,13 @@ import type { Localize } from "../localize";
 import { sharedStyles } from "../styles";
 import type { HomeAssistant } from "../types";
 
+/** Show a search field for lists longer than this. */
+const SEARCH_FROM = 8;
+
 /**
- * Pick climate entities. In `multiple` mode (copy schedule to rooms) it has
- * checkboxes and a confirm button; otherwise a click picks one entity.
+ * Pick entities: thermostats, sensors or presence entities. In `multiple`
+ * mode (copy schedule to rooms) it has checkboxes and a confirm button;
+ * otherwise a click picks one entity. Long lists get a search field.
  * Fires `picked` ({entityIds}) or `closed`.
  */
 @safeCustomElement("shs-entity-picker-dialog")
@@ -23,12 +27,25 @@ export class EntityPickerDialog extends LitElement {
   @property() confirmLabel = "";
   @property({ type: Boolean }) multiple = false;
   @property({ attribute: false }) entityIds: string[] = [];
+  /** Icon in front of each entity in single mode. */
+  @property({ attribute: false }) icon = mdiThermostat;
   @property({ attribute: false }) localize!: Localize;
 
   @state() private _selected = new Set<string>();
+  @state() private _filter = "";
 
   protected willUpdate(changed: PropertyValues) {
-    if (changed.has("open") && this.open) this._selected = new Set();
+    if (changed.has("open") && this.open) {
+      this._selected = new Set();
+      this._filter = "";
+    }
+  }
+
+  private _matches(entityId: string, words: string[]): boolean {
+    const text = [entityName(this.hass, entityId), areaName(this.hass, entityId) ?? "", entityId]
+      .join(" ")
+      .toLocaleLowerCase();
+    return words.every((word) => text.includes(word));
   }
 
   private _toggle(entityId: string, checked: boolean) {
@@ -43,11 +60,23 @@ export class EntityPickerDialog extends LitElement {
   }
 
   protected render() {
-    const items = [...this.entityIds].sort((a, b) =>
-      entityName(this.hass, a).localeCompare(entityName(this.hass, b)),
-    );
+    const searchable = this.entityIds.length > SEARCH_FROM;
+    const words = this._filter.toLocaleLowerCase().split(/\s+/).filter(Boolean);
+    const items = this.entityIds
+      .filter((entityId) => !words.length || this._matches(entityId, words))
+      .sort((a, b) => entityName(this.hass, a).localeCompare(entityName(this.hass, b)));
     return html`<shs-dialog .open=${this.open} .heading=${this.heading} @closed=${() => fireEvent(this, "closed")}>
       ${this.description ? html`<p class="secondary">${this.description}</p>` : nothing}
+      ${searchable
+        ? html`<input
+            class="search"
+            type="search"
+            .value=${this._filter}
+            placeholder=${this.localize("common.search")}
+            aria-label=${this.localize("common.search")}
+            @input=${(ev: Event) => (this._filter = (ev.target as HTMLInputElement).value)}
+          />`
+        : nothing}
       ${items.length
         ? html`<ul>
             ${items.map((entityId) => {
@@ -65,13 +94,16 @@ export class EntityPickerDialog extends LitElement {
                       <span class="text">${label}</span>
                     </label>`
                   : html`<button class="item" @click=${() => this._pick([entityId])}>
-                      <ha-svg-icon .path=${mdiThermostat}></ha-svg-icon>
+                      <ha-svg-icon
+                        class=${this.icon === mdiThermostat ? "thermostat" : ""}
+                        .path=${this.icon}
+                      ></ha-svg-icon>
                       <span class="text">${label}</span>
                     </button>`}
               </li>`;
             })}
           </ul>`
-        : html`<p class="secondary">${this.emptyText}</p>`}
+        : html`<p class="secondary">${searchable ? this.localize("common.no_matches") : this.emptyText}</p>`}
       <button slot="actions" class="text-button" @click=${() => fireEvent(this, "closed")}>
         ${this.localize("common.cancel")}
       </button>
@@ -93,6 +125,21 @@ export class EntityPickerDialog extends LitElement {
     css`
       p {
         margin: 0 0 12px;
+      }
+      .search {
+        background: none;
+        border: 1px solid var(--divider-color, #e0e0e0);
+        border-radius: 8px;
+        box-sizing: border-box;
+        color: inherit;
+        font: inherit;
+        margin-bottom: 8px;
+        padding: 10px 12px;
+        width: 100%;
+      }
+      .search:focus {
+        border-color: var(--primary-color);
+        outline: none;
       }
       ul {
         list-style: none;
@@ -125,8 +172,11 @@ export class EntityPickerDialog extends LitElement {
         width: 18px;
       }
       ha-svg-icon {
-        color: var(--state-climate-heat-color, var(--state-icon-color));
+        color: var(--state-icon-color);
         flex-shrink: 0;
+      }
+      ha-svg-icon.thermostat {
+        color: var(--state-climate-heat-color, var(--state-icon-color));
       }
       .text {
         display: flex;

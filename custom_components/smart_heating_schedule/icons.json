@@ -8,6 +8,13 @@
           "home": "mdi:home",
           "away": "mdi:walk"
         }
+      },
+      "room_presence": {
+        "default": "mdi:home-group",
+        "state": {
+          "home": "mdi:home",
+          "away": "mdi:walk"
+        }
       }
     },
     "sensor": {

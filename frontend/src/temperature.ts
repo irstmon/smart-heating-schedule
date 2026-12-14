@@ -58,3 +58,29 @@ export const formatTemperature = (
 
 export const toCelsius = (value: number, unit: string): number =>
   unit === FAHRENHEIT ? ((value - 32) * 5) / 9 : value;
+
+/** Convert between °C and °F; other units are returned as they are. */
+export const convertTemperature = (value: number, from: string | undefined, to: string): number => {
+  if (!from || from === to || !["°C", FAHRENHEIT].includes(from)) return value;
+  return to === FAHRENHEIT ? (value * 9) / 5 + 32 : toCelsius(value, from);
+};
+
+/**
+ * The room temperature to show: from the room's temperature sensor when it
+ * has one, otherwise the thermostat's own reading. Null when unknown.
+ */
+export const roomTemperature = (
+  states: Record<string, HassEntity>,
+  room: { entity_id: string; temperature_sensor: string | null },
+  unit: string,
+): number | null => {
+  if (room.temperature_sensor) {
+    const sensor = states[room.temperature_sensor];
+    const value = Number.parseFloat(sensor?.state ?? "");
+    return Number.isFinite(value)
+      ? convertTemperature(value, sensor.attributes.unit_of_measurement, unit)
+      : null;
+  }
+  const current = states[room.entity_id]?.attributes.current_temperature;
+  return typeof current === "number" ? current : null;
+};

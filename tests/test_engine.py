@@ -242,6 +242,7 @@ async def test_block_started_event(
         "block_start": "2026-10-26T22:00:00+01:00",
         "block_end": "2026-10-27T07:00:00+01:00",
         "next_temperature": 20.0,
+        "overridden": False,
     }
 
     hass.states.async_set("zone.home", "0")

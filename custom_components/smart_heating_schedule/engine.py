@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from copy import deepcopy
-from datetime import datetime
+from datetime import datetime, timedelta
 from enum import StrEnum
 import logging
 from typing import Any
@@ -17,6 +17,7 @@ from homeassistant.core import (
     Event,
     EventStateChangedData,
     HomeAssistant,
+    State,
     callback,
 )
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
@@ -39,10 +40,14 @@ from .const import (
     DEFAULT_PRESENCE_ENTITY,
     DOMAIN,
     EVENT_BLOCK_STARTED,
+    MANUAL_HOLD,
+    MANUAL_NEXT_BLOCK,
+    MANUAL_TIMER,
     PRESENCE_AUTO,
     PRESENCE_DEBOUNCE,
     PROFILE_AWAY,
     PROFILE_HOME,
+    ROOM_PRESENCE_HOUSE,
     SIGNAL_ROOM_ADDED,
     SIGNAL_ROOM_REMOVED,
     SIGNAL_UPDATED,
@@ -73,7 +78,8 @@ class ScheduleEngine:
 
     Commands are only sent when the target changes (a block boundary, a
     presence change or an edit), so manual changes on a thermostat are kept
-    until the next block and cloud APIs are not called needlessly.
+    until the next block and cloud APIs are not called needlessly. Rooms can
+    also keep a manual change for a while or until the schedule is restored.
     """
 
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry, store: ScheduleStore) -> None:
@@ -84,18 +90,21 @@ class ScheduleEngine:
         self.presence_entity: str = entry.options.get(CONF_PRESENCE_ENTITY, DEFAULT_PRESENCE_ENTITY)
         self.presence_on_state: str = entry.options.get(CONF_PRESENCE_ON_STATE, PROFILE_HOME)
         self.reset_preset: bool = entry.options.get(CONF_RESET_PRESET, False)
+        # The house's profile; rooms can have their own, see ``profiles``.
         self.profile: str = PROFILE_HOME
+        self.profiles: dict[str, str] = {}
         self.segments: dict[str, Segment] = {}
         self.pending: set[str] = set()
-        self.overridden: set[str] = set()
         self._sent_at: dict[str, datetime] = {}
         self.errors: dict[str, str] = {}
         self._started = False
         self._timers: dict[str, CALLBACK_TYPE] = {}
         self._retries: dict[str, CALLBACK_TYPE] = {}
+        self._manual_timers: dict[str, CALLBACK_TYPE] = {}
         self._locks: dict[str, asyncio.Lock] = {}
         self._unsubs: list[CALLBACK_TYPE] = []
         self._climate_unsub: CALLBACK_TYPE | None = None
+        self._presence_unsub: CALLBACK_TYPE | None = None
         self._presence_debounce: CALLBACK_TYPE | None = None
 
     # ------------------------------------------------------------------
@@ -104,11 +113,10 @@ class ScheduleEngine:
     async def async_start(self) -> None:
         """Start tracking presence and schedule the rooms."""
         self.profile = self._compute_profile()
-        self._unsubs.append(
-            async_track_state_change_event(
-                self.hass, [self.presence_entity], self._presence_changed
-            )
-        )
+        self.profiles = {
+            entity_id: self._room_profile(room) for entity_id, room in self.store.rooms.items()
+        }
+        self._track_presence_entities()
         self._unsubs.append(
             self.hass.bus.async_listen(er.EVENT_ENTITY_REGISTRY_UPDATED, self._registry_updated)
         )
@@ -120,6 +128,9 @@ class ScheduleEngine:
     async def _async_at_started(self, _hass: HomeAssistant) -> None:
         self._started = True
         self._check_missing_entities()
+        # Timers of manual changes; one that ran out while stopped ends now.
+        for entity_id in list(self.store.manual):
+            self._schedule_manual_end(entity_id)
         await asyncio.gather(
             *(
                 self.async_evaluate(entity_id, Reason.STARTUP)
@@ -133,14 +144,19 @@ class ScheduleEngine:
             *self._unsubs,
             *self._timers.values(),
             *self._retries.values(),
+            *self._manual_timers.values(),
         ):
             unsub()
         self._unsubs.clear()
         self._timers.clear()
         self._retries.clear()
+        self._manual_timers.clear()
         if self._climate_unsub:
             self._climate_unsub()
             self._climate_unsub = None
+        if self._presence_unsub:
+            self._presence_unsub()
+            self._presence_unsub = None
         if self._presence_debounce:
             self._presence_debounce()
             self._presence_debounce = None
@@ -155,17 +171,49 @@ class ScheduleEngine:
 
     @property
     def detected_home(self) -> bool | None:
-        """Return what the presence entity says, None if unknown."""
+        """Return what the house's presence entity says, None if unknown."""
+        return self._detect_home(self.presence_entity)
+
+    def _detect_home(self, entity_id: str) -> bool | None:
         return is_home(
-            self.hass.states.get(self.presence_entity),
+            self.hass.states.get(entity_id),
             on_means_home=self.presence_on_state != PROFILE_AWAY,
         )
 
     def _compute_profile(self) -> str:
+        """Return the house's profile."""
         if self.store.presence_mode != PRESENCE_AUTO:
             return self.store.presence_mode
         # Unknown presence is treated as home: better warm than cold.
         return PROFILE_AWAY if self.detected_home is False else PROFILE_HOME
+
+    def _room_profile(self, room: RoomSchedule) -> str:
+        """Return a room's profile.
+
+        A room set to home or away gets that. Otherwise the house's manual
+        Home/Away applies, and on Auto the room follows its own presence
+        entity if it has one, else the house's.
+        """
+        if mode := self.store.room_presence.get(room.entity_id):
+            return mode
+        if self.store.presence_mode != PRESENCE_AUTO or not room.presence_entity:
+            return self.profile
+        return PROFILE_AWAY if self._detect_home(room.presence_entity) is False else PROFILE_HOME
+
+    def room_presence(self, entity_id: str) -> str:
+        """Return a room's presence mode: house, home or away."""
+        return self.store.room_presence.get(entity_id, ROOM_PRESENCE_HOUSE)
+
+    def _track_presence_entities(self) -> None:
+        """Listen to the house's presence entity and those of the rooms."""
+        if self._presence_unsub:
+            self._presence_unsub()
+        entities = {self.presence_entity} | {
+            room.presence_entity for room in self.store.rooms.values() if room.presence_entity
+        }
+        self._presence_unsub = async_track_state_change_event(
+            self.hass, sorted(entities), self._presence_changed
+        )
 
     @callback
     def _presence_changed(self, _event: Event[EventStateChangedData]) -> None:
@@ -182,11 +230,13 @@ class ScheduleEngine:
 
     @callback
     def _async_update_profile(self) -> None:
-        profile = self._compute_profile()
-        if profile != self.profile:
-            _LOGGER.debug("Switching to %s schedule", profile)
-            self.profile = profile
-            for entity_id in list(self.store.rooms):
+        """Recalculate the house's and rooms' profiles; apply the rooms that changed."""
+        self.profile = self._compute_profile()
+        for entity_id, room in list(self.store.rooms.items()):
+            profile = self._room_profile(room)
+            if profile != self.profiles.get(entity_id):
+                _LOGGER.debug("Switching %s to the %s schedule", entity_id, profile)
+                self.profiles[entity_id] = profile
                 self.hass.async_create_task(self.async_evaluate(entity_id, Reason.PRESENCE))
         self._notify()
 
@@ -195,6 +245,21 @@ class ScheduleEngine:
         self.store.presence_mode = mode
         self.store.async_schedule_runtime_save()
         self._async_update_profile()
+
+    async def async_set_room_presence(self, entity_id: str, mode: str) -> None:
+        """Make a room follow the house, or use its home or away schedule."""
+        self._require_room(entity_id)
+        if mode == ROOM_PRESENCE_HOUSE:
+            self.store.room_presence.pop(entity_id, None)
+        else:
+            self.store.room_presence[entity_id] = mode
+        self.store.async_schedule_runtime_save()
+        self._async_update_profile()
+
+    def _profile_of(self, room: RoomSchedule) -> str:
+        if (profile := self.profiles.get(room.entity_id)) is None:
+            profile = self.profiles[room.entity_id] = self._room_profile(room)
+        return profile
 
     # ------------------------------------------------------------------
     # Evaluating and applying
@@ -229,6 +294,7 @@ class ScheduleEngine:
                 "block_start": status["start"],
                 "block_end": status["end"],
                 "next_temperature": status["next_temperature"],
+                "overridden": status["overridden"],
             },
         )
 
@@ -240,7 +306,7 @@ class ScheduleEngine:
         if room is None or not room.enabled:
             self.segments.pop(entity_id, None)
             return None
-        segment = segment_at(room.week(self.profile), now)
+        segment = segment_at(room.week(self._profile_of(room)), now)
         self.segments[entity_id] = segment
         if segment.end is not None:
             self._timers[entity_id] = async_track_point_in_time(
@@ -256,17 +322,26 @@ class ScheduleEngine:
 
         return _transition
 
-    async def _async_apply(self, room: RoomSchedule, segment: Segment, reason: Reason) -> None:
-        entity_id = room.entity_id
-        target = {
-            "key": f"{self.profile}|{segment.key}",
-            "profile": self.profile,
+    def _target(self, room: RoomSchedule, segment: Segment) -> dict[str, Any]:
+        """Return what a room should be set to, as stored in ``last_applied``."""
+        profile = self._profile_of(room)
+        return {
+            "key": f"{profile}|{segment.key}",
+            "profile": profile,
             "temperature": segment.temperature,
         }
+
+    async def _async_apply(self, room: RoomSchedule, segment: Segment, reason: Reason) -> None:
+        entity_id = room.entity_id
+        target = self._target(room, segment)
         last = self.store.last_applied.get(entity_id)
         # A room still waiting for its thermostat always gets the current block.
         if reason is not Reason.FORCE and last and entity_id not in self.pending:
             if last["key"] == target["key"]:
+                return
+            if self._is_held(entity_id):
+                # A manual change that lasts for a while or until restored:
+                # blocks, presence and edits wait until it ends.
                 return
             if (
                 reason is Reason.EDIT
@@ -278,6 +353,8 @@ class ScheduleEngine:
                 self._remember(entity_id, target)
                 return
 
+        # The schedule takes over again.
+        self._end_manual(entity_id)
         if retry := self._retries.pop(entity_id, None):
             retry()
         state = self.hass.states.get(entity_id)
@@ -343,39 +420,121 @@ class ScheduleEngine:
             and new_state.state not in (STATE_UNAVAILABLE, STATE_UNKNOWN)
         ):
             self.hass.async_create_task(self.async_evaluate(entity_id, Reason.RETRY))
-        elif self._update_overridden(entity_id):
+        elif self._update_overridden(entity_id, event.data["old_state"]):
             self._notify()
 
-    def _update_overridden(self, entity_id: str) -> bool:
-        """Check whether a room was changed by hand; return whether that changed."""
-        was_overridden = entity_id in self.overridden
-        if self._is_overridden(entity_id):
-            self.overridden.add(entity_id)
-        else:
-            self.overridden.discard(entity_id)
-        return was_overridden != (entity_id in self.overridden)
+    def _update_overridden(self, entity_id: str, old_state: State | None = None) -> bool:
+        """Start or end a manual change from the thermostat's state.
 
-    def _is_overridden(self, entity_id: str) -> bool:
-        """Return whether the thermostat no longer follows the block it was set to."""
+        ``old_state`` is the state before a change the thermostat reported.
+        Returns whether anything the panel shows changed.
+        """
+        room = self.store.rooms.get(entity_id)
+        was_manual = entity_id in self.store.manual
+        if room is None or not room.enabled:
+            self._end_manual(entity_id)
+            return was_manual
         segment = self.segments.get(entity_id)
         last = self.store.last_applied.get(entity_id)
         state = self.hass.states.get(entity_id)
         sent_at = self._sent_at.get(entity_id)
-        return (
-            self._started
-            and segment is not None
-            and entity_id not in self.pending
-            and last is not None
-            and last["key"] == f"{self.profile}|{segment.key}"
-            and state is not None
-            and state.state not in (STATE_UNAVAILABLE, STATE_UNKNOWN)
+        if (
+            not self._started
+            or segment is None
+            or entity_id in self.pending
+            or last is None
+            or state is None
+            or state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN)
             # Cloud thermostats can report the new setpoint a while after the
             # command: only a state reported since then counts as a change.
-            and (sent_at is None or state.last_updated >= sent_at)
-            and not follows_temperature(
-                state, segment.temperature, self.store.unit, self.reset_preset
-            )
+            or (sent_at is not None and state.last_updated < sent_at)
+        ):
+            return False
+
+        target = self._target(room, segment)
+        follows = self._follows(state, segment)
+        if not was_manual:
+            # Only a change from the block that was sent last is a manual
+            # change; otherwise that block is still being applied.
+            if last["key"] == target["key"] and not follows:
+                self._start_manual(entity_id)
+                return True
+            return False
+
+        current = last["key"] == target["key"]
+        # Set back to the block by hand. When blocks were skipped while the
+        # manual change held, only setting the thermostat to the current
+        # block ends it, not a block that wants the temperature it was set to.
+        if follows and (
+            current or (old_state is not None and not self._follows(old_state, segment))
+        ):
+            self._end_manual(entity_id)
+            if not current:
+                self._remember(entity_id, target)
+            return True
+        if (
+            room.manual_change == MANUAL_TIMER
+            and old_state is not None
+            and _setpoint(old_state) != _setpoint(state)
+        ):
+            # Changed again by hand: the timer starts over.
+            self._start_manual(entity_id)
+            return True
+        return False
+
+    def _follows(self, state: State, segment: Segment) -> bool:
+        if state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
+            return False
+        return follows_temperature(state, segment.temperature, self.store.unit, self.reset_preset)
+
+    # ------------------------------------------------------------------
+    # Manual changes
+
+    def _is_held(self, entity_id: str) -> bool:
+        """Return whether a manual change keeps the schedule from applying blocks."""
+        room = self.store.rooms.get(entity_id)
+        return (
+            room is not None
+            and entity_id in self.store.manual
+            and room.manual_change in (MANUAL_TIMER, MANUAL_HOLD)
         )
+
+    def _start_manual(self, entity_id: str) -> None:
+        _LOGGER.debug("%s was changed by hand", entity_id)
+        self.store.manual[entity_id] = {"since": dt_util.utcnow().isoformat(), "until": None}
+        self._schedule_manual_end(entity_id)
+
+    def _end_manual(self, entity_id: str) -> None:
+        if unsub := self._manual_timers.pop(entity_id, None):
+            unsub()
+        if self.store.manual.pop(entity_id, None) is not None:
+            self.store.async_schedule_runtime_save()
+
+    def _schedule_manual_end(self, entity_id: str) -> None:
+        """(Re)calculate when a manual change ends and set a timer for it."""
+        if unsub := self._manual_timers.pop(entity_id, None):
+            unsub()
+        room = self.store.rooms.get(entity_id)
+        manual = self.store.manual.get(entity_id)
+        if room is None or manual is None:
+            return
+        manual["until"] = None
+        since = dt_util.parse_datetime(manual["since"])
+        if room.manual_change == MANUAL_TIMER and since is not None:
+            until = since + timedelta(minutes=room.manual_duration)
+            manual["until"] = until.isoformat()
+            self._manual_timers[entity_id] = async_track_point_in_time(
+                self.hass, self._manual_end_job(entity_id), until
+            )
+        self.store.async_schedule_runtime_save()
+
+    def _manual_end_job(self, entity_id: str) -> Any:
+        @callback
+        def _manual_ended(_now: datetime) -> None:
+            self._manual_timers.pop(entity_id, None)
+            self.hass.async_create_task(self.async_evaluate(entity_id, Reason.FORCE))
+
+        return _manual_ended
 
     # ------------------------------------------------------------------
     # Room management (used by the panel and services)
@@ -401,15 +560,18 @@ class ScheduleEngine:
         for timers in (self._timers, self._retries):
             if unsub := timers.pop(entity_id, None):
                 unsub()
+        self._end_manual(entity_id)
         self.segments.pop(entity_id, None)
+        self.profiles.pop(entity_id, None)
         self.store.last_applied.pop(entity_id, None)
+        self.store.room_presence.pop(entity_id, None)
         self.pending.discard(entity_id)
-        self.overridden.discard(entity_id)
         self._sent_at.pop(entity_id, None)
         self.errors.pop(entity_id, None)
         self.store.async_schedule_save()
         self.store.async_schedule_runtime_save()
         self._track_climate_entities()
+        self._track_presence_entities()
         ir.async_delete_issue(self.hass, DOMAIN, f"entity_missing_{entity_id}")
         async_dispatcher_send(self.hass, SIGNAL_ROOM_REMOVED.format(entity_id))
         self._notify()
@@ -421,17 +583,32 @@ class ScheduleEngine:
         enabled: bool | None = None,
         home: WeekSchedule | None = None,
         away: WeekSchedule | None = None,
+        settings: dict[str, Any] | None = None,
     ) -> RoomSchedule:
-        """Change a room's schedule and/or enabled flag."""
+        """Change a room's schedule, enabled flag and/or settings.
+
+        ``settings`` is validated with ``ROOM_SETTINGS_SCHEMA``.
+        """
         room = self._require_room(entity_id)
         was_enabled = room.enabled
+        old_settings = room.settings_dict()
         if enabled is not None:
             room.enabled = enabled
         if home is not None:
             room.home = home
         if away is not None:
             room.away = away
+        for key, value in (settings or {}).items():
+            setattr(room, key, value)
         self.store.async_schedule_save()
+        if not room.enabled:
+            self._end_manual(entity_id)
+        changed = {key for key, value in room.settings_dict().items() if old_settings[key] != value}
+        if changed & {"manual_change", "manual_duration"} and entity_id in self.store.manual:
+            self._schedule_manual_end(entity_id)
+        if "presence_entity" in changed:
+            self._track_presence_entities()
+            self._async_update_profile()
         if room.enabled and not was_enabled:
             await self.async_evaluate(entity_id, Reason.FORCE)
         else:
@@ -465,6 +642,17 @@ class ScheduleEngine:
                 )
             )
 
+    async def async_reorder_rooms(self, order: list[str]) -> None:
+        """Put the rooms in this order; rooms that are not listed go last."""
+        rooms = self.store.rooms
+        ordered = [entity_id for entity_id in dict.fromkeys(order) if entity_id in rooms]
+        ordered += [entity_id for entity_id in rooms if entity_id not in ordered]
+        reordered = {entity_id: rooms[entity_id] for entity_id in ordered}
+        rooms.clear()
+        rooms.update(reordered)
+        self.store.async_schedule_save()
+        self._notify()
+
     async def async_resume(self, entity_id: str) -> None:
         """Re-apply the current block now, overriding manual changes."""
         self._require_room(entity_id)
@@ -496,8 +684,9 @@ class ScheduleEngine:
         room = self.store.rooms.pop(old)
         room.entity_id = new
         self.store.rooms[new] = room
-        if last := self.store.last_applied.pop(old, None):
-            self.store.last_applied[new] = last
+        for runtime in (self.store.last_applied, self.store.room_presence, self.store.manual):
+            if (value := runtime.pop(old, None)) is not None:
+                runtime[new] = value
         self.store.async_schedule_save()
         self.store.async_schedule_runtime_save()
         # Entities and listeners are keyed on the entity id: start over.
@@ -527,14 +716,22 @@ class ScheduleEngine:
     def room_status(self, entity_id: str) -> dict[str, Any]:
         """Return the live status of a room."""
         segment = self.segments.get(entity_id)
+        room = self.store.rooms.get(entity_id)
+        end = segment.end.isoformat() if segment and segment.end else None
+        manual = self.store.manual.get(entity_id)
+        overridden_until = None
+        if manual and room:
+            # When the schedule takes over again; None while it holds until restored.
+            overridden_until = end if room.manual_change == MANUAL_NEXT_BLOCK else manual["until"]
         return {
-            "profile": self.profile,
+            "profile": self._profile_of(room) if room else self.profile,
             "temperature": segment.temperature if segment else None,
             "start": segment.start.isoformat() if segment and segment.start else None,
-            "end": segment.end.isoformat() if segment and segment.end else None,
+            "end": end,
             "next_temperature": segment.next_temperature if segment and segment.end else None,
             "pending": entity_id in self.pending,
-            "overridden": entity_id in self.overridden,
+            "overridden": manual is not None,
+            "overridden_until": overridden_until,
             "last_error": self.errors.get(entity_id),
         }
 
@@ -549,7 +746,11 @@ class ScheduleEngine:
                 "detected_home": self.detected_home,
             },
             "rooms": [
-                {**room.as_dict(), "status": self.room_status(entity_id)}
+                {
+                    **room.as_dict(),
+                    "presence": self.room_presence(entity_id),
+                    "status": self.room_status(entity_id),
+                }
                 for entity_id, room in self.store.rooms.items()
             ],
         }
@@ -557,6 +758,18 @@ class ScheduleEngine:
     @callback
     def _notify(self) -> None:
         async_dispatcher_send(self.hass, SIGNAL_UPDATED)
+
+
+def _setpoint(state: State) -> tuple[Any, ...]:
+    """Return what can be changed on a thermostat by hand."""
+    attrs = state.attributes
+    return (
+        state.state,
+        attrs.get("temperature"),
+        attrs.get("target_temp_low"),
+        attrs.get("target_temp_high"),
+        attrs.get("preset_mode"),
+    )
 
 
 class RoomNotFoundError(ServiceValidationError):

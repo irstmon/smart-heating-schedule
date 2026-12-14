@@ -13,11 +13,18 @@ import math
 from typing import Any
 
 from homeassistant.const import UnitOfTemperature
+from homeassistant.helpers import config_validation as cv
 from homeassistant.util.unit_conversion import TemperatureConverter
 import voluptuous as vol
 
 from .const import (
+    DEFAULT_MANUAL_DURATION,
+    MANUAL_MODES,
+    MANUAL_NEXT_BLOCK,
+    MAX_MANUAL_DURATION,
+    MIN_MANUAL_DURATION,
     MINUTES_PER_DAY,
+    PRESENCE_DOMAINS,
     PROFILE_AWAY,
     PROFILE_HOME,
     SLOT_MINUTES,
@@ -68,16 +75,34 @@ class WeekSchedule:
 
 @dataclass(slots=True)
 class RoomSchedule:
-    """The schedule of one climate entity."""
+    """The schedule and settings of one climate entity."""
 
     entity_id: str
     enabled: bool
     home: WeekSchedule
     away: WeekSchedule = field(repr=False)
+    # Decides home/away for this room instead of the house's presence entity.
+    presence_entity: str | None = None
+    # What a manual change does: hold until the next block, for a while, or
+    # until the schedule is restored.
+    manual_change: str = MANUAL_NEXT_BLOCK
+    # Minutes a manual change holds when ``manual_change`` is "timer".
+    manual_duration: int = DEFAULT_MANUAL_DURATION
+    # Shown as the room temperature instead of the thermostat's own reading.
+    temperature_sensor: str | None = None
 
     def week(self, profile: str) -> WeekSchedule:
         """Return the week schedule for a profile."""
         return self.away if profile == PROFILE_AWAY else self.home
+
+    def settings_dict(self) -> dict[str, Any]:
+        """Return the room settings (everything except the schedules)."""
+        return {
+            "presence_entity": self.presence_entity,
+            "manual_change": self.manual_change,
+            "manual_duration": self.manual_duration,
+            "temperature_sensor": self.temperature_sensor,
+        }
 
     def as_dict(self) -> dict[str, Any]:
         """Return the JSON representation."""
@@ -86,6 +111,7 @@ class RoomSchedule:
             "enabled": self.enabled,
             PROFILE_HOME: self.home.as_dict(),
             PROFILE_AWAY: self.away.as_dict(),
+            **self.settings_dict(),
         }
 
 
@@ -154,6 +180,24 @@ WEEK_SCHEMA = vol.Schema(
 )
 
 
+def _optional_entity(domains: list[str]) -> Any:
+    return vol.Any(None, vol.All(cv.entity_id, cv.entity_domain(domains)))
+
+
+ROOM_SETTINGS_SCHEMA = vol.Schema(
+    {
+        vol.Optional("presence_entity"): _optional_entity(PRESENCE_DOMAINS),
+        vol.Optional("manual_change"): vol.In(MANUAL_MODES),
+        vol.Optional("manual_duration"): vol.All(
+            vol.Coerce(int), vol.Range(min=MIN_MANUAL_DURATION, max=MAX_MANUAL_DURATION)
+        ),
+        vol.Optional("temperature_sensor"): _optional_entity(["sensor"]),
+    }
+)
+
+ROOM_SETTINGS: frozenset[str] = frozenset(str(key) for key in ROOM_SETTINGS_SCHEMA.schema)
+
+
 def day_from_dict(blocks: list[dict[str, Any]]) -> list[Block]:
     """Build blocks from validated JSON."""
     return [Block(parse_time(block["start"]), block["temperature"]) for block in blocks]
@@ -167,11 +211,15 @@ def week_from_dict(data: dict[str, Any]) -> WeekSchedule:
 
 def room_from_dict(data: dict[str, Any]) -> RoomSchedule:
     """Validate and build a room schedule from JSON."""
+    settings = ROOM_SETTINGS_SCHEMA(
+        {key: value for key, value in data.items() if key in ROOM_SETTINGS}
+    )
     return RoomSchedule(
         entity_id=data["entity_id"],
         enabled=bool(data.get("enabled", True)),
         home=week_from_dict(data[PROFILE_HOME]),
         away=week_from_dict(data[PROFILE_AWAY]),
+        **settings,
     )
 
 

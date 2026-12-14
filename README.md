@@ -6,15 +6,16 @@ Weekly heating schedules for **any thermostat** in Home Assistant, edited on a t
 
 The integration adds a **Smart Heating Schedule** page to the sidebar. On it you can:
 
-- see every thermostat at a glance: its room, current temperature and today's schedule
+- see every thermostat at a glance: its room, current temperature (from the thermostat or a temperature sensor of your choice) and today's schedule, in the order you choose
 - give each thermostat a weekly **Home** and **Away** schedule
 - see every day of the week (Monday to Sunday) as a coloured timeline, which expands into its time blocks
 - add, edit and delete time blocks on a 15-minute grid. Overlapping blocks are shortened or replaced, as in Tado.
 - set a block to a temperature or to **Off** (frost protection on devices that can't turn off)
 - use **Every day** to edit one schedule for the whole week, or **By day** to give each day its own
 - copy one day and paste it onto another, or copy a whole schedule to other rooms
-- switch Home and Away automatically from presence (`zone.home` by default), or set it by hand
+- switch Home and Away automatically from presence (`zone.home` by default), or set it by hand, for the whole house or per room
 - see when someone changed a thermostat by hand, what it was set to and when the schedule takes over again, and go back to the schedule with one tap (**Restore schedule**)
+- choose per room how long a manual change lasts: until the next block, for a set time, or until you restore the schedule
 - react to block changes in automations with the `smart_heating_schedule_block_started` [event](#events)
 
 It is vendor agnostic: it works with Tado, Netatmo, Zigbee/Z-Wave radiator valves, `generic_thermostat`, Ecobee, Nest and any other `climate` entity. Celsius and Fahrenheit both work, and the UI follows your Home Assistant theme, language (English, German, Dutch, French, Spanish, Italian, Polish, Portuguese, Russian, Turkish and Simplified Chinese included) and 12/24-hour setting.
@@ -48,12 +49,37 @@ Requires Home Assistant 2026.3 or newer.
 
 Changes are saved immediately, like in the Tado app.
 
+To change the order of the thermostats on the overview, use the **Reorder** button (⇅) at the top: drag the rooms by their handle or use the arrows, then choose **Done**.
+
+### Room settings
+
+The gear button at the top of a room's page opens its settings:
+
+| Setting | What it does |
+| --- | --- |
+| **Presence** | **Follow house** (default) uses the house's Presence control. **Home** or **Away** always uses that schedule for this room, whatever the rest of the house does. Also available as the entity `select.<room>_presence`, so automations can set it. |
+| **Presence entity** | Decides home or away for this room while the house is on **Auto**, instead of the house's presence entity. For example, a home office can follow `person.me` while the rest of the house follows `zone.home`. |
+| **Manual changes** | How long a change made on the thermostat lasts: **Until the next time block** (default), **For a set time** (30 minutes to 12 hours), or **Until I restore the schedule**. See [Manual changes](#manual-changes). |
+| **Room temperature** | Which sensor's temperature the overview shows: the thermostat's own (default) or a temperature sensor. This only changes what is shown: the thermostat still heats according to its own sensor. |
+
+Presence, Manual changes and Room temperature are administrator settings, except the Home/Away choice, which every user can change, like the house's Presence control.
+
 ### How the schedule is applied
 
 - A thermostat only gets a command **when the wanted temperature changes**: at a block boundary, when Home/Away switches, or when you edit the current block. Back-to-back blocks with the same temperature (including across midnight) don't trigger anything. This keeps the number of commands low, which matters for cloud APIs with rate limits (such as Tado's).
-- **A manual change on the thermostat holds until the next block**, the same as Tado's "until next time block". The panel then marks that thermostat in orange, shows its own setpoint next to the scheduled one and when the schedule takes over again, and offers **Restore schedule** to go back to the schedule right away; in automations, use the action `smart_heating_schedule.resume_schedule`. The scheduled temperature sensor has an `overridden` attribute that is true while a manual change is active.
+- **A manual change on the thermostat holds until the next block** by default, the same as Tado's "until next time block". Each room can keep it for a set time or until you restore the schedule instead: see [Manual changes](#manual-changes). The panel marks a thermostat that was changed by hand in orange, shows its own setpoint next to the scheduled one and when the schedule takes over again, and offers **Restore schedule** to go back to the schedule right away; in automations, use the action `smart_heating_schedule.resume_schedule`. The scheduled temperature sensor has an `overridden` attribute that is true while a manual change is active, and `overridden_until` with the time the schedule takes over again.
 - After a restart, a block is only applied again if it isn't the block that was last applied, so restarts don't undo manual changes.
 - If a thermostat is unavailable, the block is applied as soon as it comes back. If a command fails, it is retried after 5 minutes and the error is shown in the panel.
+
+#### Manual changes
+
+The **Manual changes** room setting decides how long a change made on the thermostat (or by another app or automation) lasts:
+
+- **Until the next time block** (default): the next block, or a Home/Away switch, sets the thermostat back to the schedule.
+- **For a set time**: the change lasts for the chosen time, also across block boundaries and Home/Away switches, as with Tado's timer. Another change by hand starts the timer over.
+- **Until I restore the schedule**: the change lasts until you choose **Restore schedule** or call `smart_heating_schedule.resume_schedule`.
+
+While a timed or held change lasts, nothing is sent to that thermostat: not at block boundaries, not when Home/Away switches and not when you edit the schedule. It ends early when you restore the schedule, turn the smart schedule off and on, or set the thermostat back to the current block's temperature by hand. Timers and held changes survive restarts; a timer that ran out while Home Assistant was stopped ends at startup.
 
 How each thermostat is handled depends on what it supports:
 
@@ -80,6 +106,14 @@ The **Presence** control at the top of the panel, also available as the entity `
 - **Home** / **Away**: forces one profile, like Tado's manual Home/Away.
 
 Presence changes are debounced by a few seconds. If presence is unknown, the home schedule is used.
+
+Rooms can also have their own presence, in their [room settings](#room-settings). Which profile a room uses is decided in this order:
+
+1. A room set to **Home** or **Away** always uses that schedule.
+2. Otherwise the house's **Home** or **Away** applies, so setting the house to Away (for example for a holiday) still switches every room that follows the house.
+3. On **Auto**, a room with its own presence entity follows that entity; other rooms follow the house's presence entity.
+
+The **Binary sensor "on" means** option applies to the rooms' presence entities as well.
 
 ### Devices with their own built-in schedule
 
@@ -112,14 +146,15 @@ For each scheduled thermostat (shown on the thermostat's own device page):
 | Entity | Description |
 | --- | --- |
 | `switch.<room>_smart_schedule` | Turns the schedule on or off |
-| `sensor.<room>_scheduled_temperature` | The temperature the schedule wants now (unknown during an Off block). Attributes: `profile`, `block_start`, `block_end`, `next_temperature`, `heating_off`, `pending`, `overridden` (changed by hand), `last_error` |
+| `select.<room>_presence` | `house` (follow the house), `home` or `away` for this room |
+| `sensor.<room>_scheduled_temperature` | The temperature the schedule wants now (unknown during an Off block). Attributes: `profile` (the profile this room uses), `block_start`, `block_end`, `next_temperature`, `heating_off`, `pending`, `overridden` (changed by hand), `overridden_until` (when the schedule takes over again; `null` while it holds until restored), `last_error` |
 
 Global entities, on the *Smart Heating Schedule* service device:
 
 | Entity | Description |
 | --- | --- |
 | `select.smart_heating_schedule_presence_mode` | `auto`, `home` or `away` |
-| `sensor.smart_heating_schedule_active_schedule` | `home` or `away`: the profile in use |
+| `sensor.smart_heating_schedule_active_schedule` | `home` or `away`: the house's profile (rooms with their own presence can differ) |
 
 Entity IDs follow your Home Assistant language, so they may be translated.
 
@@ -156,11 +191,13 @@ data:
       sun: [...]
 ```
 
+Room settings (presence, manual changes, room temperature) are not part of these actions; `set_schedule` keeps them as they are.
+
 All seven days (`mon` to `sun`) are required. Each day is a list of blocks. The first block starts at `00:00`, each block runs until the next one starts (the last one until midnight), starts fall on a 15-minute grid, and `temperature: null` means Off. Temperatures are in your Home Assistant unit system.
 
 ## Events
 
-Each time a room switches to another block, the event `smart_heating_schedule_block_started` is fired once the new block was applied (or queued, if the thermostat is unavailable):
+Each time a room switches to another block, the event `smart_heating_schedule_block_started` is fired once the new block was applied (or queued, if the thermostat is unavailable, or held back by a [manual change](#manual-changes)):
 
 | Field | Description |
 | --- | --- |
@@ -171,6 +208,7 @@ Each time a room switches to another block, the event `smart_heating_schedule_bl
 | `heating_off` | `true` for an Off block |
 | `block_start`, `block_end` | Start and end of the block (ISO time, `null` when it never ends) |
 | `next_temperature` | The temperature of the following block |
+| `overridden` | `true` when the thermostat keeps a manual change, so the block was not sent |
 
 ```yaml
 triggers:

@@ -38,6 +38,14 @@
           "home": "Thuis",
           "away": "Afwezig"
         }
+      },
+      "room_presence": {
+        "name": "Aanwezigheid",
+        "state": {
+          "house": "Zoals het huis",
+          "home": "Thuis",
+          "away": "Afwezig"
+        }
       }
     },
     "sensor": {

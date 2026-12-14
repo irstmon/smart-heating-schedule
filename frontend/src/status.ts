@@ -60,12 +60,14 @@ export const manualChangeText = (
       }),
     );
   }
-  parts.push(
-    status.end
-      ? localize("room.overridden_until", {
-          time: formatIsoTime(status.end, options.h12, options.timeZone),
-        })
-      : localize("room.overridden_hold"),
-  );
+  if (status.overridden_until) {
+    parts.push(
+      localize("room.overridden_until", {
+        time: formatIsoTime(status.overridden_until, options.h12, options.timeZone),
+      }),
+    );
+  } else {
+    parts.push(localize(room.manual_change === "hold" ? "room.overridden_restore" : "room.overridden_hold"));
+  }
   return parts.join(" ");
 };

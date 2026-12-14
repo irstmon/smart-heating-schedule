@@ -38,6 +38,14 @@
           "home": "在家",
           "away": "离家"
         }
+      },
+      "room_presence": {
+        "name": "在家状态",
+        "state": {
+          "house": "跟随全屋",
+          "home": "在家",
+          "away": "离家"
+        }
       }
     },
     "sensor": {

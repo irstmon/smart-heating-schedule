@@ -8,11 +8,20 @@ const week = { days: {} } as unknown as WeekSchedule;
 const options = { unit: "°C", step: 0.5, h12: false, language: "en", timeZone: "Europe/Berlin" };
 const localize = localizer("en");
 
-const room = (temperature: number | null, end: string | null): Room => ({
+const room = (
+  temperature: number | null,
+  end: string | null,
+  manual: Pick<Room, "manual_change"> & { until?: string | null } = { manual_change: "next_block" },
+): Room => ({
   entity_id: "climate.bedroom",
   enabled: true,
   home: week,
   away: week,
+  presence: "house",
+  presence_entity: null,
+  manual_change: manual.manual_change,
+  manual_duration: 120,
+  temperature_sensor: null,
   status: {
     profile: "home",
     temperature,
@@ -21,6 +30,7 @@ const room = (temperature: number | null, end: string | null): Room => ({
     next_temperature: null,
     pending: false,
     overridden: true,
+    overridden_until: manual.until === undefined ? end : manual.until,
     last_error: null,
   },
 });
@@ -47,6 +57,28 @@ describe("manual change text", () => {
     expect(
       manualChangeText(room(20, null), thermostat("off", { temperature: 21 }), localize, options),
     ).toBe("Thermostat: Off, schedule: 20.0°. It holds until the schedule changes.");
+  });
+
+  it("says when a timed manual change ends", () => {
+    expect(
+      manualChangeText(
+        room(20, "2026-10-26T21:00:00Z", { manual_change: "timer", until: "2026-10-26T23:30:00Z" }),
+        thermostat("heat", { temperature: 23 }),
+        localize,
+        options,
+      ),
+    ).toBe("Thermostat: 23.0°, schedule: 20.0°. The schedule takes over again at 00:30.");
+  });
+
+  it("says a held manual change lasts until the schedule is restored", () => {
+    expect(
+      manualChangeText(
+        room(20, "2026-10-26T21:00:00Z", { manual_change: "hold", until: null }),
+        thermostat("heat", { temperature: 23 }),
+        localize,
+        options,
+      ),
+    ).toBe("Thermostat: 23.0°, schedule: 20.0°. It holds until you restore the schedule.");
   });
 
   it("uses the low setpoint of a range thermostat and skips unknown setpoints", () => {

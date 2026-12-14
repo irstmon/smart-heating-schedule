@@ -42,6 +42,19 @@ PROFILES: Final = [PROFILE_HOME, PROFILE_AWAY]
 PRESENCE_AUTO: Final = "auto"
 PRESENCE_MODES: Final = [PRESENCE_AUTO, PROFILE_HOME, PROFILE_AWAY]
 
+# A room's own presence: follow the house, or force a profile for this room only.
+ROOM_PRESENCE_HOUSE: Final = "house"
+ROOM_PRESENCE_MODES: Final = [ROOM_PRESENCE_HOUSE, PROFILE_HOME, PROFILE_AWAY]
+
+# What a manual change on a thermostat does.
+MANUAL_NEXT_BLOCK: Final = "next_block"
+MANUAL_TIMER: Final = "timer"
+MANUAL_HOLD: Final = "hold"
+MANUAL_MODES: Final = [MANUAL_NEXT_BLOCK, MANUAL_TIMER, MANUAL_HOLD]
+DEFAULT_MANUAL_DURATION: Final = 120
+MIN_MANUAL_DURATION: Final = 15
+MAX_MANUAL_DURATION: Final = 24 * 60
+
 WEEKDAYS: Final = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
 
 SLOT_MINUTES: Final = 15
@@ -58,6 +71,8 @@ ATTR_NEXT_TEMPERATURE: Final = "next_temperature"
 ATTR_HEATING_OFF: Final = "heating_off"
 ATTR_PENDING: Final = "pending"
 ATTR_OVERRIDDEN: Final = "overridden"
+ATTR_OVERRIDDEN_UNTIL: Final = "overridden_until"
+ATTR_PRESENCE: Final = "presence"
 ATTR_LAST_ERROR: Final = "last_error"
 
 SERVICE_RESUME_SCHEDULE: Final = "resume_schedule"

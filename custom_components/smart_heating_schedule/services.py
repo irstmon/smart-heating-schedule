@@ -64,7 +64,15 @@ def async_setup_services(hass: HomeAssistant) -> None:
                 translation_key="room_not_found",
                 translation_placeholders={"entity_id": entity_id},
             )
-        return {**room.as_dict(), "unit": engine.store.unit}
+        # Only the schedule, in the shape set_schedule takes.
+        data = room.as_dict()
+        return {
+            "entity_id": data["entity_id"],
+            "enabled": data["enabled"],
+            PROFILE_HOME: data[PROFILE_HOME],
+            PROFILE_AWAY: data[PROFILE_AWAY],
+            "unit": engine.store.unit,
+        }
 
     async def set_schedule(call: ServiceCall) -> None:
         engine = get_engine(hass)

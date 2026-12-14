@@ -18,4 +18,6 @@ async def async_get_config_entry_diagnostics(
         "options": dict(entry.options),
         "state": engine.as_dict(),
         "last_applied": engine.store.last_applied,
+        "room_presence": engine.store.room_presence,
+        "manual": engine.store.manual,
     }

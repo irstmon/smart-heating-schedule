@@ -88,3 +88,17 @@ export const firstWeekday = (hass: Pick<HomeAssistant, "locale">): number => {
   }
   return 0;
 };
+
+/** A duration like "30 minutes" or "1.5 hours" in the user's language. */
+export const formatDuration = (minutes: number, language: string): string => {
+  const hours = minutes >= 60;
+  try {
+    return new Intl.NumberFormat(language, {
+      style: "unit",
+      unit: hours ? "hour" : "minute",
+      unitDisplay: "long",
+    }).format(hours ? minutes / 60 : minutes);
+  } catch {
+    return hours ? `${minutes / 60} h` : `${minutes} min`;
+  }
+};

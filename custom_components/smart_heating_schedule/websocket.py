@@ -12,9 +12,16 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 import voluptuous as vol
 
-from .const import DOMAIN, PRESENCE_MODES, PROFILE_AWAY, PROFILE_HOME, SIGNAL_UPDATED
+from .const import (
+    DOMAIN,
+    PRESENCE_MODES,
+    PROFILE_AWAY,
+    PROFILE_HOME,
+    ROOM_PRESENCE_MODES,
+    SIGNAL_UPDATED,
+)
 from .engine import ScheduleEngine
-from .models import week_from_dict
+from .models import ROOM_SETTINGS, ROOM_SETTINGS_SCHEMA, week_from_dict
 
 ENTITY_ID = vol.All(cv.entity_id, cv.entity_domain(CLIMATE_DOMAIN))
 
@@ -28,7 +35,9 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         ws_remove_room,
         ws_save_room,
         ws_copy_room,
+        ws_reorder_rooms,
         ws_resume_room,
+        ws_set_room_presence,
         ws_set_presence_mode,
     ):
         websocket_api.async_register_command(hass, command)
@@ -124,6 +133,7 @@ async def ws_remove_room(
         vol.Optional("enabled"): bool,
         vol.Optional(PROFILE_HOME): dict,
         vol.Optional(PROFILE_AWAY): dict,
+        **ROOM_SETTINGS_SCHEMA.schema,
     }
 )
 @websocket_api.require_admin
@@ -131,13 +141,14 @@ async def ws_remove_room(
 async def ws_save_room(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> None:
-    """Save (part of) a room schedule."""
+    """Save (part of) a room schedule and its settings."""
 
     async def action(engine: ScheduleEngine) -> dict[str, Any]:
         home = week_from_dict(msg[PROFILE_HOME]) if PROFILE_HOME in msg else None
         away = week_from_dict(msg[PROFILE_AWAY]) if PROFILE_AWAY in msg else None
+        settings = {key: value for key, value in msg.items() if key in ROOM_SETTINGS}
         room = await engine.async_update_room(
-            msg["entity_id"], enabled=msg.get("enabled"), home=home, away=away
+            msg["entity_id"], enabled=msg.get("enabled"), home=home, away=away, settings=settings
         )
         return room.as_dict()
 
@@ -160,6 +171,41 @@ async def ws_copy_room(
 
     async def action(engine: ScheduleEngine) -> None:
         await engine.async_copy_room(msg["entity_id"], msg["targets"])
+
+    await _run(hass, connection, msg, action)
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): f"{DOMAIN}/room/reorder", vol.Required("entity_ids"): [ENTITY_ID]}
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_reorder_rooms(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Change the order of the rooms."""
+
+    async def action(engine: ScheduleEngine) -> None:
+        await engine.async_reorder_rooms(msg["entity_ids"])
+
+    await _run(hass, connection, msg, action)
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/room/presence",
+        vol.Required("entity_id"): ENTITY_ID,
+        vol.Required("mode"): vol.In(ROOM_PRESENCE_MODES),
+    }
+)
+@websocket_api.async_response
+async def ws_set_room_presence(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Make a room follow the house or use its home or away schedule, like its select."""
+
+    async def action(engine: ScheduleEngine) -> None:
+        await engine.async_set_room_presence(msg["entity_id"], msg["mode"])
 
     await _run(hass, connection, msg, action)
 

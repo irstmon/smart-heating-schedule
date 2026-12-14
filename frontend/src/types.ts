@@ -2,6 +2,10 @@ export const DOMAIN = "smart_heating_schedule";
 
 export type Profile = "home" | "away";
 export type PresenceMode = "auto" | Profile;
+/** A room follows the house, or uses its home or away schedule. */
+export type RoomPresence = "house" | Profile;
+/** What a manual change does: until the next block, for a while, or until restored. */
+export type ManualChange = "next_block" | "timer" | "hold";
 
 /** A block starts at `start` ("HH:MM") and lasts until the next block (or 24:00). */
 export interface Block {
@@ -24,14 +28,28 @@ export interface RoomStatus {
   pending: boolean;
   /** The thermostat was changed by hand and no longer follows the current block. */
   overridden: boolean;
+  /** When the schedule takes over again; null while it holds until restored. */
+  overridden_until: string | null;
   last_error: string | null;
 }
 
-export interface Room {
+/** Room settings, saved with room/save. */
+export interface RoomSettings {
+  /** Decides home/away for this room instead of the house's presence entity. */
+  presence_entity: string | null;
+  manual_change: ManualChange;
+  /** Minutes a manual change lasts with "timer". */
+  manual_duration: number;
+  /** Shown as the room temperature instead of the thermostat's reading. */
+  temperature_sensor: string | null;
+}
+
+export interface Room extends RoomSettings {
   entity_id: string;
   enabled: boolean;
   home: WeekSchedule;
   away: WeekSchedule;
+  presence: RoomPresence;
   status: RoomStatus;
 }
 
