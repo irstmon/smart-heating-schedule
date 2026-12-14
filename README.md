@@ -26,7 +26,19 @@ It is vendor agnostic: it works with Tado, Netatmo, Zigbee/Z-Wave radiator valve
 
 ## Installation
 
-### HACS (recommended)
+### Marketplace (Home Assistant 2026.11 and newer)
+
+Since 2026.11, HACS is built into Home Assistant as the **Marketplace**, so there is nothing to install first.
+
+1. Go to **Settings → Marketplace** and search for **Smart Heating Schedule**.
+2. Open it and choose **Install**, then **Install** again to confirm. The first time you install something from the Marketplace, Home Assistant asks you to accept a notice: choose **I understand the risks and agree**.
+3. The integration's setup opens when the download is done. If it doesn't, go to **Settings → Devices & services → Add integration** and pick **Smart Heating Schedule**. If Home Assistant asks for a restart under **Settings → System → Repairs**, restart first.
+
+If it doesn't show up in the search, choose **Add from link** (top right), enter `talhaucar/smart-heating-schedule` and choose **Add**. Home Assistant may ask you to connect a GitHub account first. Then open it and continue from step 2.
+
+Installed it through HACS before? When you update Home Assistant to 2026.11, the Marketplace takes over everything HACS installed, so Smart Heating Schedule keeps getting updates without any action from you.
+
+### HACS (Home Assistant 2026.10 and older)
 
 1. Open HACS and search for **Smart Heating Schedule**.
 2. Download it and restart Home Assistant.
@@ -54,6 +66,8 @@ To change the order of the thermostats on the overview, use the **Reorder** butt
 ### Room settings
 
 The gear button at the top of a room's page opens its settings:
+
+<img src="docs/images/room-settings.png" alt="Room settings" width="640">
 
 | Setting | What it does |
 | --- | --- |
@@ -240,7 +254,7 @@ cd frontend && npm ci
 npm run lint && npm test && npm run build
 ```
 
-The built bundle `custom_components/smart_heating_schedule/frontend/smart-heating-schedule-panel.js` is committed, so HACS users don't need Node. CI fails if it is out of date.
+The built bundle `custom_components/smart_heating_schedule/frontend/smart-heating-schedule-panel.js` is committed, so people installing through the Marketplace or HACS don't need Node. CI fails if it is out of date.
 
 ### Translations
 
@@ -250,9 +264,9 @@ The panel's texts are in `frontend/src/translations/<language>.ts`, and the setu
 
 1. Bump `version` in `custom_components/smart_heating_schedule/manifest.json`.
 2. Run `npm run build` in `frontend/` and commit.
-3. Create a GitHub release with tag `vX.Y.Z`. HACS offers the latest releases to users.
+3. Create a GitHub release with tag `vX.Y.Z`. The Marketplace and HACS offer the latest releases to users.
 
-To get listed in the HACS default store, check that the *Validate* workflow passes. The repository needs a description and topics, such as `home-assistant`, `hacs`, `heating` and `schedule`. Then submit it as described at <https://hacs.xyz/docs/publish/include>.
+The repository is listed in the HACS default catalog ([hacs/default](https://github.com/hacs/default)), which the Marketplace uses too. Keep the *Validate* workflow passing so it stays listed.
 
 ## License
 
