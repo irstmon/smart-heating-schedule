@@ -17,12 +17,18 @@
         "data": {
           "presence_entity": "Encja obecności",
           "presence_on_state": "Stan „włączony” czujnika binarnego oznacza",
+          "vacation_entity": "Encja urlopu",
+          "vacation_on_state": "Stan „włączony” encji urlopu oznacza",
+          "vacation_forced_home": "Urlop także dla pomieszczeń ustawionych na W domu",
           "reset_preset": "Wyłączaj presety termostatu",
           "admin_only": "Pokazuj panel tylko administratorom"
         },
         "data_description": {
           "presence_entity": "Wybiera między harmonogramem W domu i Poza domem, gdy tryb obecności to Auto. Strefa liczy się jako poza domem, gdy nikogo w niej nie ma; osoba, tracker urządzenia lub grupa, gdy nie jest w domu; czujnik binarny lub przełącznik pomocniczy, gdy jest wyłączony, lub włączony, jeśli tak ustawiono poniżej.",
           "presence_on_state": "Dotyczy tylko czujnika binarnego lub przełącznika pomocniczego; dla innych encji jest ignorowane. Wybierz Poza domem dla czujnika, który jest włączony, gdy nikogo nie ma w domu, np. przełącznika urlopowego.",
+          "vacation_entity": "Decyduje, czy dziś jest dzień urlopu, gdy tryb urlopowy jest ustawiony na Auto: czujnik binarny, przełącznik pomocniczy lub kalendarz (włączony, gdy trwa wydarzenie). W dni urlopu pomieszczenia z harmonogramem Urlop używają go zamiast harmonogramu W domu. Zostaw puste, aby włączać urlop tylko ręcznie.",
+          "vacation_on_state": "Wybierz Dzień roboczy dla czujnika włączonego w dni robocze, np. z integracji Workday. Wtedy każdy dzień wolny, także weekend, liczy się jako dzień urlopu.",
+          "vacation_forced_home": "Gdy wyłączone, pomieszczenia z obecnością ustawioną na W domu zachowują w dni urlopu harmonogram W domu. Pomieszczenia ustawione na Poza domem zawsze używają harmonogramu Poza domem.",
           "reset_preset": "Przed ustawieniem zaplanowanej temperatury aktywny preset (np. komfort, eko) jest zmieniany na brak, aby termostat nie zachował ani później nie przywrócił temperatury presetu. W termostatach bez presetu „brak” wyłączany jest tylko tryb poza domem.",
           "admin_only": "Użytkownicy bez uprawnień administratora mogą przeglądać harmonogramy, ale nigdy ich nie zmieniają."
         }
@@ -39,6 +45,14 @@
           "away": "Poza domem"
         }
       },
+      "vacation_mode": {
+        "name": "Tryb urlopowy",
+        "state": {
+          "auto": "Auto",
+          "on": "Włączony",
+          "off": "Wyłączony"
+        }
+      },
       "room_presence": {
         "name": "Obecność",
         "state": {
@@ -53,6 +67,7 @@
         "name": "Aktywny harmonogram",
         "state": {
           "home": "W domu",
+          "vacation": "Urlop",
           "away": "Poza domem"
         }
       },
@@ -112,7 +127,7 @@
     },
     "get_schedule": {
       "name": "Pobierz harmonogram",
-      "description": "Zwraca harmonogramy W domu i Poza domem termostatu.",
+      "description": "Zwraca harmonogramy W domu, Poza domem i Urlop termostatu.",
       "fields": {
         "entity_id": {
           "name": "Termostat",
@@ -139,6 +154,10 @@
         "away": {
           "name": "Harmonogram Poza domem",
           "description": "Tygodniowy harmonogram używany, gdy nikogo nie ma w domu."
+        },
+        "vacation": {
+          "name": "Harmonogram Urlop",
+          "description": "Tygodniowy harmonogram używany w dni urlopu zamiast harmonogramu W domu. null go usuwa."
         }
       }
     }
@@ -148,6 +167,12 @@
       "options": {
         "home": "W domu",
         "away": "Poza domem"
+      }
+    },
+    "vacation_on_state": {
+      "options": {
+        "vacation": "Dzień urlopu",
+        "workday": "Dzień roboczy"
       }
     }
   }

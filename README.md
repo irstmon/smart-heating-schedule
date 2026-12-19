@@ -7,13 +7,14 @@ Weekly heating schedules for **any thermostat** in Home Assistant, edited on a t
 The integration adds a **Smart Heating Schedule** page to the sidebar. On it you can:
 
 - see every thermostat at a glance: its room, current temperature (from the thermostat or a temperature sensor of your choice) and today's schedule, in the order you choose
-- give each thermostat a weekly **Home** and **Away** schedule
+- give each thermostat a weekly **Home** and **Away** schedule, and optionally a **Vacation** schedule that replaces Home on vacation days
 - see every day of the week (Monday to Sunday) as a coloured timeline, which expands into its time blocks
 - add, edit and delete time blocks on a 15-minute grid. Overlapping blocks are shortened or replaced, as in Tado.
 - set a block to a temperature or to **Off** (frost protection on devices that can't turn off)
 - use **Every day** to edit one schedule for the whole week, or **By day** to give each day its own
 - copy one day and paste it onto another, or copy a whole schedule to other rooms
 - switch Home and Away automatically from presence (`zone.home` by default), or set it by hand, for the whole house or per room
+- switch to the vacation schedules automatically from a calendar, a switch or the Workday integration, or by hand
 - see when someone changed a thermostat by hand, what it was set to and when the schedule takes over again, and go back to the schedule with one tap (**Restore schedule**)
 - choose per room how long a manual change lasts: until the next block, for a set time, or until you restore the schedule
 - react to block changes in automations with the `smart_heating_schedule_block_started` [event](#events)
@@ -56,8 +57,8 @@ Requires Home Assistant 2026.3 or newer.
 
 1. Open **Smart Heating Schedule** in the sidebar and choose **Add thermostat**. The thermostat starts with a default schedule: Home 18° / 20° from 07:00 / 18° from 22:00, and Away 16° all day (64° / 68° / 64° and 61° °F).
 2. Tap a day to see its time blocks. Tap a block to change its times or temperature, or use **Add time block**.
-3. Use the **Home | Away** switch at the top to edit the away schedule.
-4. To use the same schedule every day, choose **Every day** under the Home | Away switch: there is then one 24-hour card, and every change applies to all seven days. Switching to Every day while the days differ asks before today's schedule replaces the other days. Under **By day**, you can copy one day and paste it onto others.
+3. Use the **Home | Vacation | Away** switch at the top to edit the away schedule, or to create a [vacation schedule](#vacation).
+4. To use the same schedule every day, choose **Every day** under that switch: there is then one 24-hour card, and every change applies to all seven days. Switching to Every day while the days differ asks before today's schedule replaces the other days. Under **By day**, you can copy one day and paste it onto others.
 
 Changes are saved immediately, like in the Tado app.
 
@@ -80,7 +81,7 @@ Presence, Manual changes and Room temperature are administrator settings, except
 
 ### How the schedule is applied
 
-- A thermostat only gets a command **when the wanted temperature changes**: at a block boundary, when Home/Away switches, or when you edit the current block. Back-to-back blocks with the same temperature (including across midnight) don't trigger anything. This keeps the number of commands low, which matters for cloud APIs with rate limits (such as Tado's).
+- A thermostat only gets a command **when the wanted temperature changes**: at a block boundary, when Home/Away or vacation switches, or when you edit the current block. Back-to-back blocks with the same temperature (including across midnight) don't trigger anything. This keeps the number of commands low, which matters for cloud APIs with rate limits (such as Tado's).
 - **A manual change on the thermostat holds until the next block** by default, the same as Tado's "until next time block". Each room can keep it for a set time or until you restore the schedule instead: see [Manual changes](#manual-changes). The panel marks a thermostat that was changed by hand in orange, shows its own setpoint next to the scheduled one and when the schedule takes over again, and offers **Restore schedule** to go back to the schedule right away; in automations, use the action `smart_heating_schedule.resume_schedule`. The scheduled temperature sensor has an `overridden` attribute that is true while a manual change is active, and `overridden_until` with the time the schedule takes over again.
 - After a restart, a block is only applied again if it isn't the block that was last applied, so restarts don't undo manual changes.
 - If a thermostat is unavailable, the block is applied as soon as it comes back. If a command fails, it is retried after 5 minutes and the error is shown in the panel.
@@ -126,8 +127,27 @@ Rooms can also have their own presence, in their [room settings](#room-settings)
 1. A room set to **Home** or **Away** always uses that schedule.
 2. Otherwise the house's **Home** or **Away** applies, so setting the house to Away (for example for a holiday) still switches every room that follows the house.
 3. On **Auto**, a room with its own presence entity follows that entity; other rooms follow the house's presence entity.
+4. On a [vacation day](#vacation), a room that is home and has a vacation schedule uses its vacation schedule instead.
 
 The **Binary sensor "on" means** option applies to the rooms' presence entities as well.
+
+### Vacation
+
+Each thermostat can have a **Vacation** schedule in addition to Home and Away, for example to heat the bathroom later in the morning on days you don't have to get up early. On a vacation day it replaces the home schedule. Away always wins, so while you are away on vacation the away schedule is used. Rooms without a vacation schedule keep their home schedule on vacation days and get no extra commands.
+
+To create one, open a thermostat, choose **Vacation** in the Home | Vacation | Away switch and select **Create vacation schedule**: it starts as a copy of the home schedule. **Remove vacation schedule** at the bottom deletes it again.
+
+The **Vacation** control next to Presence, also available as the entity `select.smart_heating_schedule_vacation_mode`, has three modes:
+
+- **Auto**: follows the vacation entity, chosen under **Settings → Devices & services → Smart Heating Schedule → Configure**:
+  - a `binary_sensor` or `input_boolean`: a vacation day while it is `on`
+  - a `calendar`: a vacation day while an event is running, e.g. a calendar with your holidays
+  - for a sensor that is `on` on workdays, such as the one of the [Workday](https://www.home-assistant.io/integrations/workday/) integration, set **Vacation entity "on" means** to **Workday**. Every day off then counts as a vacation day, weekends and public holidays included, so give the weekend days of the vacation schedule the blocks of the home schedule if they should stay the same.
+
+  Without a vacation entity, Auto never switches to vacation. While the entity is unknown or unavailable, it is not a vacation day.
+- **On** / **Off**: forces a vacation day or a normal day.
+
+Rooms whose presence is set to **Home** in their room settings use their vacation schedule as well. To keep their home schedule on vacation days, turn off **Vacation also for rooms set to Home** under Configure. Rooms set to **Away** always use their away schedule.
 
 ### Devices with their own built-in schedule
 
@@ -161,14 +181,15 @@ For each scheduled thermostat (shown on the thermostat's own device page):
 | --- | --- |
 | `switch.<room>_smart_schedule` | Turns the schedule on or off |
 | `select.<room>_presence` | `house` (follow the house), `home` or `away` for this room |
-| `sensor.<room>_scheduled_temperature` | The temperature the schedule wants now (unknown during an Off block). Attributes: `profile` (the profile this room uses), `block_start`, `block_end`, `next_temperature`, `heating_off`, `pending`, `overridden` (changed by hand), `overridden_until` (when the schedule takes over again; `null` while it holds until restored), `last_error` |
+| `sensor.<room>_scheduled_temperature` | The temperature the schedule wants now (unknown during an Off block). Attributes: `profile` (the profile this room uses: `home`, `vacation` or `away`), `block_start`, `block_end`, `next_temperature`, `heating_off`, `pending`, `overridden` (changed by hand), `overridden_until` (when the schedule takes over again; `null` while it holds until restored), `last_error` |
 
 Global entities, on the *Smart Heating Schedule* service device:
 
 | Entity | Description |
 | --- | --- |
 | `select.smart_heating_schedule_presence_mode` | `auto`, `home` or `away` |
-| `sensor.smart_heating_schedule_active_schedule` | `home` or `away`: the house's profile (rooms with their own presence can differ) |
+| `select.smart_heating_schedule_vacation_mode` | `auto`, `on` or `off` |
+| `sensor.smart_heating_schedule_active_schedule` | `home`, `vacation` or `away`: the house's profile (rooms with their own presence, or without a vacation schedule, can differ). Attributes include `vacation_mode`, `vacation_entity` and `vacation_day` |
 
 Entity IDs follow your Home Assistant language, so they may be translated.
 
@@ -203,6 +224,7 @@ data:
       fri: [...]
       sat: [...]
       sun: [...]
+  # away and vacation look the same; vacation: null removes the vacation schedule
 ```
 
 Room settings (presence, manual changes, room temperature) are not part of these actions; `set_schedule` keeps them as they are.
@@ -216,8 +238,8 @@ Each time a room switches to another block, the event `smart_heating_schedule_bl
 | Field | Description |
 | --- | --- |
 | `entity_id` | The scheduled thermostat |
-| `reason` | `transition` (a block boundary was reached) or `presence` (Home/Away switched) |
-| `profile` | `home` or `away` |
+| `reason` | `transition` (a block boundary was reached) or `presence` (Home/Away or vacation switched) |
+| `profile` | `home`, `vacation` or `away` |
 | `temperature` | The new block's temperature, `null` for Off |
 | `heating_off` | `true` for an Off block |
 | `block_start`, `block_end` | Start and end of the block (ISO time, `null` when it never ends) |

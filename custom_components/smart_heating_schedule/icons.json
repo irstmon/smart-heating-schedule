@@ -9,6 +9,14 @@
           "away": "mdi:walk"
         }
       },
+      "vacation_mode": {
+        "default": "mdi:beach",
+        "state": {
+          "auto": "mdi:calendar-account",
+          "on": "mdi:beach",
+          "off": "mdi:briefcase-outline"
+        }
+      },
       "room_presence": {
         "default": "mdi:home-group",
         "state": {
@@ -21,7 +29,8 @@
       "active_profile": {
         "default": "mdi:home",
         "state": {
-          "away": "mdi:walk"
+          "away": "mdi:walk",
+          "vacation": "mdi:beach"
         }
       },
       "scheduled_temperature": {

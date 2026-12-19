@@ -26,12 +26,18 @@ from .const import (
     CONF_PRESENCE_ENTITY,
     CONF_PRESENCE_ON_STATE,
     CONF_RESET_PRESET,
+    CONF_VACATION_ENTITY,
+    CONF_VACATION_FORCED_HOME,
+    CONF_VACATION_ON_STATE,
     DEFAULT_PRESENCE_ENTITY,
     DOMAIN,
     PRESENCE_DOMAINS,
     PROFILE_HOME,
     PROFILES,
     TITLE,
+    VACATION_DOMAINS,
+    VACATION_ON_STATES,
+    VACATION_ON_VACATION,
 )
 
 OPTIONS_SCHEMA = vol.Schema(
@@ -46,6 +52,17 @@ OPTIONS_SCHEMA = vol.Schema(
                 translation_key=CONF_PRESENCE_ON_STATE,
             )
         ),
+        vol.Optional(CONF_VACATION_ENTITY): EntitySelector(
+            EntitySelectorConfig(domain=VACATION_DOMAINS)
+        ),
+        vol.Required(CONF_VACATION_ON_STATE): SelectSelector(
+            SelectSelectorConfig(
+                options=VACATION_ON_STATES,
+                mode=SelectSelectorMode.LIST,
+                translation_key=CONF_VACATION_ON_STATE,
+            )
+        ),
+        vol.Required(CONF_VACATION_FORCED_HOME): BooleanSelector(),
         vol.Required(CONF_RESET_PRESET): BooleanSelector(),
         vol.Required(CONF_ADMIN_ONLY): BooleanSelector(),
     }
@@ -54,6 +71,8 @@ OPTIONS_SCHEMA = vol.Schema(
 DEFAULT_OPTIONS = {
     CONF_PRESENCE_ENTITY: DEFAULT_PRESENCE_ENTITY,
     CONF_PRESENCE_ON_STATE: PROFILE_HOME,
+    CONF_VACATION_ON_STATE: VACATION_ON_VACATION,
+    CONF_VACATION_FORCED_HOME: True,
     CONF_RESET_PRESET: False,
     CONF_ADMIN_ONLY: False,
 }

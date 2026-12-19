@@ -24,6 +24,9 @@ CONF_PRESENCE_ENTITY: Final = "presence_entity"
 CONF_ADMIN_ONLY: Final = "admin_only"
 CONF_PRESENCE_ON_STATE: Final = "presence_on_state"
 CONF_RESET_PRESET: Final = "reset_preset"
+CONF_VACATION_ENTITY: Final = "vacation_entity"
+CONF_VACATION_ON_STATE: Final = "vacation_on_state"
+CONF_VACATION_FORCED_HOME: Final = "vacation_forced_home"
 DEFAULT_PRESENCE_ENTITY: Final = "zone.home"
 PRESENCE_DOMAINS: Final = [
     "zone",
@@ -38,6 +41,21 @@ PRESENCE_DEBOUNCE: Final = 5
 PROFILE_HOME: Final = "home"
 PROFILE_AWAY: Final = "away"
 PROFILES: Final = [PROFILE_HOME, PROFILE_AWAY]
+# Used instead of home on vacation days, by rooms that have a vacation schedule.
+PROFILE_VACATION: Final = "vacation"
+PROFILES_WITH_VACATION: Final = [PROFILE_HOME, PROFILE_VACATION, PROFILE_AWAY]
+
+# What decides whether today is a vacation day.
+VACATION_DOMAINS: Final = ["binary_sensor", "calendar", "input_boolean"]
+# What "on" of the vacation entity means: a vacation day, or a workday (e.g.
+# the Workday integration's binary sensor).
+VACATION_ON_VACATION: Final = "vacation"
+VACATION_ON_WORKDAY: Final = "workday"
+VACATION_ON_STATES: Final = [VACATION_ON_VACATION, VACATION_ON_WORKDAY]
+VACATION_AUTO: Final = "auto"
+VACATION_ON: Final = "on"
+VACATION_OFF: Final = "off"
+VACATION_MODES: Final = [VACATION_AUTO, VACATION_ON, VACATION_OFF]
 
 PRESENCE_AUTO: Final = "auto"
 PRESENCE_MODES: Final = [PRESENCE_AUTO, PROFILE_HOME, PROFILE_AWAY]

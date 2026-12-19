@@ -17,12 +17,18 @@
         "data": {
           "presence_entity": "Anwesenheits-Entität",
           "presence_on_state": "Binärsensor „Ein“ bedeutet",
+          "vacation_entity": "Urlaubs-Entität",
+          "vacation_on_state": "Urlaubs-Entität „Ein“ bedeutet",
+          "vacation_forced_home": "Urlaub auch für Räume, die fest auf Zuhause stehen",
           "reset_preset": "Thermostat-Presets verlassen",
           "admin_only": "Panel nur Administratoren anzeigen"
         },
         "data_description": {
           "presence_entity": "Entscheidet zwischen dem Zuhause- und dem Abwesend-Zeitplan, wenn der Anwesenheitsmodus Automatisch ist. Eine Zone gilt als abwesend, wenn niemand in ihr ist; eine Person, ein Device-Tracker oder eine Gruppe, wenn sie nicht zu Hause ist; ein Binärsensor oder Input-Boolean, wenn er aus ist, bzw. an, wenn unten so eingestellt.",
           "presence_on_state": "Gilt nur für einen Binärsensor oder Input-Boolean, bei anderen Entitäten wird die Einstellung ignoriert. Abwesend wählen, wenn der Sensor eingeschaltet ist, während niemand zu Hause ist, z. B. ein Urlaubsschalter.",
+          "vacation_entity": "Entscheidet im Urlaubsmodus Automatisch, ob heute ein Urlaubstag ist: ein Binärsensor, Input-Boolean oder Kalender (an, solange ein Termin läuft). An Urlaubstagen nutzen Räume mit Urlaubs-Zeitplan diesen statt ihres Zuhause-Zeitplans. Leer lassen, um Urlaub nur von Hand zu schalten.",
+          "vacation_on_state": "Arbeitstag wählen für einen Sensor, der an Arbeitstagen an ist, etwa den der Workday-Integration. Dann zählt jeder freie Tag, auch das Wochenende, als Urlaubstag.",
+          "vacation_forced_home": "Ist das aus, behalten Räume, deren Anwesenheit fest auf Zuhause steht, an Urlaubstagen ihren Zuhause-Zeitplan. Räume fest auf Abwesend nutzen immer ihren Abwesend-Zeitplan.",
           "reset_preset": "Vor dem Setzen einer geplanten Temperatur wird ein aktives Preset (z. B. Komfort, Eco) auf „Kein“ gestellt, damit das Thermostat nicht die Preset-Temperatur behält oder später wiederherstellt. Bei Thermostaten ohne Preset „Kein“ wird nur „Abwesend“ verlassen.",
           "admin_only": "Benutzer ohne Administratorrechte können Zeitpläne ansehen, aber nie ändern."
         }
@@ -39,6 +45,14 @@
           "away": "Abwesend"
         }
       },
+      "vacation_mode": {
+        "name": "Urlaubsmodus",
+        "state": {
+          "auto": "Automatisch",
+          "on": "An",
+          "off": "Aus"
+        }
+      },
       "room_presence": {
         "name": "Anwesenheit",
         "state": {
@@ -53,6 +67,7 @@
         "name": "Aktiver Zeitplan",
         "state": {
           "home": "Zuhause",
+          "vacation": "Urlaub",
           "away": "Abwesend"
         }
       },
@@ -112,7 +127,7 @@
     },
     "get_schedule": {
       "name": "Zeitplan abrufen",
-      "description": "Gibt den Zuhause- und Abwesend-Zeitplan eines Thermostats zurück.",
+      "description": "Gibt den Zuhause-, Abwesend- und Urlaubs-Zeitplan eines Thermostats zurück.",
       "fields": {
         "entity_id": {
           "name": "Thermostat",
@@ -139,6 +154,10 @@
         "away": {
           "name": "Abwesend-Zeitplan",
           "description": "Der Wochenzeitplan, wenn niemand zu Hause ist."
+        },
+        "vacation": {
+          "name": "Urlaubs-Zeitplan",
+          "description": "Der Wochenzeitplan, der an Urlaubstagen statt des Zuhause-Zeitplans gilt. null entfernt ihn."
         }
       }
     }
@@ -148,6 +167,12 @@
       "options": {
         "home": "Zuhause",
         "away": "Abwesend"
+      }
+    },
+    "vacation_on_state": {
+      "options": {
+        "vacation": "Urlaubstag",
+        "workday": "Arbeitstag"
       }
     }
   }

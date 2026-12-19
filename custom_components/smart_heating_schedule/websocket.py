@@ -17,10 +17,12 @@ from .const import (
     PRESENCE_MODES,
     PROFILE_AWAY,
     PROFILE_HOME,
+    PROFILE_VACATION,
     ROOM_PRESENCE_MODES,
     SIGNAL_UPDATED,
+    VACATION_MODES,
 )
-from .engine import ScheduleEngine
+from .engine import UNSET, ScheduleEngine
 from .models import ROOM_SETTINGS, ROOM_SETTINGS_SCHEMA, week_from_dict
 
 ENTITY_ID = vol.All(cv.entity_id, cv.entity_domain(CLIMATE_DOMAIN))
@@ -39,6 +41,7 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         ws_resume_room,
         ws_set_room_presence,
         ws_set_presence_mode,
+        ws_set_vacation_mode,
     ):
         websocket_api.async_register_command(hass, command)
 
@@ -133,6 +136,8 @@ async def ws_remove_room(
         vol.Optional("enabled"): bool,
         vol.Optional(PROFILE_HOME): dict,
         vol.Optional(PROFILE_AWAY): dict,
+        # null removes the vacation schedule.
+        vol.Optional(PROFILE_VACATION): vol.Any(None, dict),
         **ROOM_SETTINGS_SCHEMA.schema,
     }
 )
@@ -146,9 +151,18 @@ async def ws_save_room(
     async def action(engine: ScheduleEngine) -> dict[str, Any]:
         home = week_from_dict(msg[PROFILE_HOME]) if PROFILE_HOME in msg else None
         away = week_from_dict(msg[PROFILE_AWAY]) if PROFILE_AWAY in msg else None
+        vacation = UNSET
+        if PROFILE_VACATION in msg:
+            raw = msg[PROFILE_VACATION]
+            vacation = week_from_dict(raw) if raw is not None else None
         settings = {key: value for key, value in msg.items() if key in ROOM_SETTINGS}
         room = await engine.async_update_room(
-            msg["entity_id"], enabled=msg.get("enabled"), home=home, away=away, settings=settings
+            msg["entity_id"],
+            enabled=msg.get("enabled"),
+            home=home,
+            away=away,
+            vacation=vacation,
+            settings=settings,
         )
         return room.as_dict()
 
@@ -239,5 +253,23 @@ async def ws_set_presence_mode(
 
     async def action(engine: ScheduleEngine) -> None:
         await engine.async_set_presence_mode(msg["mode"])
+
+    await _run(hass, connection, msg, action)
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/vacation/set",
+        vol.Required("mode"): vol.In(VACATION_MODES),
+    }
+)
+@websocket_api.async_response
+async def ws_set_vacation_mode(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Set the vacation mode, like the select entity does."""
+
+    async def action(engine: ScheduleEngine) -> None:
+        await engine.async_set_vacation_mode(msg["mode"])
 
     await _run(hass, connection, msg, action)

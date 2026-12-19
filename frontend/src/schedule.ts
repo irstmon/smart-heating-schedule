@@ -2,7 +2,7 @@
  * Pure schedule logic, mirroring the Python model: a day is a list of
  * back-to-back blocks from 00:00 to 24:00 on a 15 minute grid.
  */
-import type { Block, WeekSchedule } from "./types";
+import type { Block, Profile, WeekSchedule } from "./types";
 
 export const SLOT = 15;
 export const DAY = 24 * 60;
@@ -114,6 +114,10 @@ export const validateDay = (blocks: Block[]): boolean => {
     (start, i) => start % SLOT === 0 && start < DAY && (i === 0 || start - starts[i - 1] >= SLOT),
   );
 };
+
+/** The week a room uses for a profile: vacation falls back to home. */
+export const weekFor = (room: { home: WeekSchedule; away: WeekSchedule; vacation: WeekSchedule | null }, profile: Profile) =>
+  profile === "vacation" ? (room.vacation ?? room.home) : room[profile];
 
 export const blocksForWeekday = (week: WeekSchedule, weekday: number): Block[] => week.days[WEEKDAYS[weekday]];
 

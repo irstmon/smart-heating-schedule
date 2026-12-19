@@ -413,7 +413,7 @@ async def test_websocket_room_settings_and_order(
     response = await hass.services.async_call(
         DOMAIN, "get_schedule", {"entity_id": CLIMATE}, blocking=True, return_response=True
     )
-    assert set(response) == {"entity_id", "enabled", "home", "away", "unit"}
+    assert set(response) == {"entity_id", "enabled", "home", "away", "vacation", "unit"}
 
 
 async def test_websocket_room_presence_for_users(

@@ -1,6 +1,9 @@
 import {
   mdiArrowDown,
   mdiArrowUp,
+  mdiBeach,
+  mdiBriefcaseOutline,
+  mdiCalendarAccount,
   mdiDrag,
   mdiHome,
   mdiMapMarkerRadius,
@@ -13,7 +16,7 @@ import {
 import { css, html, LitElement, nothing } from "lit";
 import { property, state } from "lit/decorators.js";
 
-import { addRoom, reorderRooms, saveRoom, setPresenceMode } from "../api";
+import { addRoom, reorderRooms, saveRoom, setPresenceMode, setVacationMode } from "../api";
 import "../components/resume-row";
 import "../components/schedule-bar";
 import "../components/segment-control";
@@ -21,11 +24,13 @@ import "../dialogs/entity-picker-dialog";
 import { uses12h, zonedTime } from "../format";
 import { areaName, entityName, fireEvent, navigate, safeCustomElement, showToast } from "../ha";
 import type { Localize } from "../localize";
-import { blocksForWeekday } from "../schedule";
+import { blocksForWeekday, weekFor } from "../schedule";
 import { manualChangeText, roomStatusText } from "../status";
 import { renderSwitch, sharedStyles, toolbarStyles } from "../styles";
 import { formatTemperature, limitsFor, roomTemperature } from "../temperature";
-import type { HomeAssistant, PanelState, PresenceMode, Room } from "../types";
+import type { HomeAssistant, PanelState, PresenceMode, Profile, Room, VacationMode } from "../types";
+
+const PROFILE_ICONS: Record<Profile, string> = { home: mdiHome, vacation: mdiBeach, away: mdiWalk };
 
 /** All scheduled thermostats with today's timeline, plus the Home/Away control. */
 @safeCustomElement("shs-overview-view")
@@ -69,6 +74,14 @@ export class OverviewView extends LitElement {
     if (presence.mode !== "auto") return this.localize("presence.forced");
     if (presence.detected_home === null) return this.localize("presence.detected_unknown");
     return this.localize(presence.detected_home ? "presence.detected_home" : "presence.detected_away");
+  }
+
+  private _vacationText(): string {
+    const { vacation } = this.state;
+    if (vacation.mode !== "auto") return this.localize(vacation.active ? "vacation.forced_on" : "vacation.forced_off");
+    if (!vacation.entity_id) return this.localize("vacation.no_entity");
+    if (vacation.detected === null) return this.localize("vacation.detected_unknown");
+    return this.localize(vacation.detected ? "vacation.detected_on" : "vacation.detected_off");
   }
 
   /** Entity ids in the order to show; local changes win while reordering. */
@@ -203,6 +216,7 @@ export class OverviewView extends LitElement {
       </div>
 
       <div class="content">
+        <div class="modes">
         <ha-card class="presence">
           <div class="presence-header">
             <h2>${this.localize("presence.label")}</h2>
@@ -221,6 +235,25 @@ export class OverviewView extends LitElement {
               this._call(setPresenceMode(this.hass, ev.detail.value as PresenceMode))}
           ></shs-segment-control>
         </ha-card>
+        <ha-card class="presence vacation">
+          <div class="presence-header">
+            <h2>${this.localize("vacation.label")}</h2>
+            <span class="secondary">${this._vacationText()}</span>
+          </div>
+          <shs-segment-control
+            .label=${this.localize("vacation.label")}
+            .value=${this.state.vacation.mode}
+            .disabled=${this._readOnly}
+            .options=${[
+              { value: "auto", label: this.localize("vacation.auto"), icon: mdiCalendarAccount },
+              { value: "on", label: this.localize("vacation.on"), icon: mdiBeach },
+              { value: "off", label: this.localize("vacation.off"), icon: mdiBriefcaseOutline },
+            ]}
+            @value-changed=${(ev: CustomEvent) =>
+              this._call(setVacationMode(this.hass, ev.detail.value as VacationMode))}
+          ></shs-segment-control>
+        </ha-card>
+        </div>
 
         ${this._reordering && this.state.rooms.length > 1
           ? this._renderReorder()
@@ -263,7 +296,7 @@ export class OverviewView extends LitElement {
     const h12 = uses12h(this.hass);
     const now = zonedTime(new Date(), this.hass.config.time_zone);
     const profile = room.status.profile;
-    const week = room[profile];
+    const week = weekFor(room, profile);
     const blocks = blocksForWeekday(week, now.weekday);
     const status = roomStatusText(room, this.localize, {
       unit,
@@ -274,8 +307,11 @@ export class OverviewView extends LitElement {
     });
     const current = roomTemperature(this.hass.states, room, unit);
     const area = areaName(this.hass, room.entity_id);
-    // Rooms that don't use the house's profile say which one they use.
-    const ownProfile = room.presence !== "house" || profile !== this.state.presence.profile;
+    // Rooms that don't use the house's profile say which one they use. On a
+    // vacation day, rooms without a vacation schedule use home as expected.
+    const houseProfile = this.state.presence.profile;
+    const expected = houseProfile === "vacation" && !room.vacation ? "home" : houseProfile;
+    const ownProfile = room.presence !== "house" || profile !== expected;
     const open = () => navigate(`${this.prefix}/room/${room.entity_id}`);
 
     return html`<ha-card class="room ${room.enabled ? "" : "disabled"}">
@@ -285,7 +321,7 @@ export class OverviewView extends LitElement {
           <span class="secondary area"
             >${area ?? this.localize("overview.no_area")}${ownProfile
               ? html` · <span class="own-profile"
-                    ><ha-svg-icon .path=${profile === "away" ? mdiWalk : mdiHome}></ha-svg-icon>${this.localize(
+                    ><ha-svg-icon .path=${PROFILE_ICONS[profile]}></ha-svg-icon>${this.localize(
                       `presence.${profile}`,
                     )}</span
                   >`
@@ -355,6 +391,11 @@ export class OverviewView extends LitElement {
         font-size: 18px;
         font-weight: 500;
         margin: 0;
+      }
+      .modes {
+        display: grid;
+        gap: 16px;
+        grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
       }
       .presence {
         display: flex;

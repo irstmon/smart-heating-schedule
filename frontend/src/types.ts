@@ -1,9 +1,14 @@
 export const DOMAIN = "smart_heating_schedule";
 
-export type Profile = "home" | "away";
-export type PresenceMode = "auto" | Profile;
+/** Home or away, from presence. */
+export type PresenceProfile = "home" | "away";
+/** The schedule in use: vacation replaces home on vacation days. */
+export type Profile = PresenceProfile | "vacation";
+export type PresenceMode = "auto" | PresenceProfile;
 /** A room follows the house, or uses its home or away schedule. */
-export type RoomPresence = "house" | Profile;
+export type RoomPresence = "house" | PresenceProfile;
+/** Auto follows the vacation entity; on and off force it. */
+export type VacationMode = "auto" | "on" | "off";
 /** What a manual change does: until the next block, for a while, or until restored. */
 export type ManualChange = "next_block" | "timer" | "hold";
 
@@ -49,6 +54,8 @@ export interface Room extends RoomSettings {
   enabled: boolean;
   home: WeekSchedule;
   away: WeekSchedule;
+  /** Used instead of home on vacation days; null: home is used then too. */
+  vacation: WeekSchedule | null;
   presence: RoomPresence;
   status: RoomStatus;
 }
@@ -60,6 +67,14 @@ export interface PanelState {
     profile: Profile;
     entity_id: string;
     detected_home: boolean | null;
+  };
+  vacation: {
+    mode: VacationMode;
+    /** Whether today is a vacation day. */
+    active: boolean;
+    entity_id: string | null;
+    /** What the vacation entity says; null if unknown or not set up. */
+    detected: boolean | null;
   };
   rooms: Room[];
 }

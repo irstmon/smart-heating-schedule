@@ -21,8 +21,9 @@ from .const import (
     ATTR_PENDING,
     ATTR_PROFILE,
     CONF_PRESENCE_ENTITY,
+    CONF_VACATION_ENTITY,
     PRESENCE_AUTO,
-    PROFILES,
+    PROFILES_WITH_VACATION,
     SIGNAL_ROOM_ADDED,
 )
 from .engine import ScheduleEngine
@@ -51,10 +52,10 @@ async def async_setup_entry(
 
 
 class ActiveProfileSensor(GlobalEntity, SensorEntity):
-    """Whether the home or the away schedules are in use."""
+    """Whether the home, vacation or away schedules are in use."""
 
     _attr_device_class = SensorDeviceClass.ENUM
-    _attr_options = PROFILES
+    _attr_options = PROFILES_WITH_VACATION
 
     def __init__(self, engine: ScheduleEngine) -> None:
         """Initialize the sensor."""
@@ -72,6 +73,9 @@ class ActiveProfileSensor(GlobalEntity, SensorEntity):
             "presence_mode": self.engine.presence_mode,
             CONF_PRESENCE_ENTITY: self.engine.presence_entity,
             "automatic": self.engine.presence_mode == PRESENCE_AUTO,
+            "vacation_mode": self.engine.vacation_mode,
+            CONF_VACATION_ENTITY: self.engine.vacation_entity,
+            "vacation_day": self.engine.vacation_active,
         }
 
 

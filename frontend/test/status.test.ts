@@ -17,6 +17,7 @@ const room = (
   enabled: true,
   home: week,
   away: week,
+  vacation: null,
   presence: "house",
   presence_entity: null,
   manual_change: manual.manual_change,

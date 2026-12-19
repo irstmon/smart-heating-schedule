@@ -8,6 +8,7 @@ import {
   toSegments,
   updateBlock,
   validateDay,
+  weekFor,
   withAllDays,
   withDay,
 } from "../src/schedule";
@@ -125,5 +126,22 @@ describe("week helpers", () => {
   it("orders days from the first weekday", () => {
     expect(orderedDays(0)).toEqual(["mon", "tue", "wed", "thu", "fri", "sat", "sun"]);
     expect(orderedDays(6)).toEqual(["sun", "mon", "tue", "wed", "thu", "fri", "sat"]);
+  });
+});
+
+describe("weekFor", () => {
+  const week = (temperature: number) => ({ days: { mon: [{ start: "00:00", temperature }] } });
+  const home = week(20);
+  const away = week(16);
+  const vacation = week(21);
+
+  it("returns the profile's week", () => {
+    expect(weekFor({ home, away, vacation }, "home")).toBe(home);
+    expect(weekFor({ home, away, vacation }, "away")).toBe(away);
+    expect(weekFor({ home, away, vacation }, "vacation")).toBe(vacation);
+  });
+
+  it("uses home on vacation days without a vacation schedule", () => {
+    expect(weekFor({ home, away, vacation: null }, "vacation")).toBe(home);
   });
 });

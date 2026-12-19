@@ -1,11 +1,13 @@
 import {
   mdiArrowLeft,
+  mdiBeach,
   mdiCalendar,
   mdiCalendarExport,
   mdiCalendarWeek,
   mdiCog,
   mdiDeleteOutline,
   mdiHome,
+  mdiPlus,
   mdiWalk,
 } from "@mdi/js";
 import { css, html, LitElement, nothing, type PropertyValues } from "lit";
@@ -22,7 +24,7 @@ import "../dialogs/room-settings-dialog";
 import { firstWeekday, uses12h, weekdayName, zonedTime } from "../format";
 import { canTurnOff, entityName, navigate, safeCustomElement, showToast } from "../ha";
 import type { Localize } from "../localize";
-import { allDaysEqual, orderedDays, WEEKDAYS, withAllDays, withDay } from "../schedule";
+import { allDaysEqual, orderedDays, WEEKDAYS, weekFor, withAllDays, withDay } from "../schedule";
 import { manualChangeText, roomStatusText } from "../status";
 import { renderSwitch, sharedStyles, toolbarStyles } from "../styles";
 import { limitsFor } from "../temperature";
@@ -45,12 +47,14 @@ export class RoomView extends LitElement {
   @state() private _dailyMode = false;
   @state() private _dailyExpanded = true;
   @state() private _expanded = new Set<string>();
-  @state() private _optimistic: Partial<Record<Profile, WeekSchedule>> = {};
+  /** Edits not yet confirmed by the server; a null vacation schedule was removed. */
+  @state() private _optimistic: Partial<Record<Profile, WeekSchedule | null>> = {};
   @state() private _canPaste = clipboard !== null;
   @state() private _blockDialog: { day: string; index: number | null } | null = null;
   @state() private _copyOpen = false;
   @state() private _removeOpen = false;
   @state() private _dailyConfirmOpen = false;
+  @state() private _vacationRemoveOpen = false;
   @state() private _settingsOpen = false;
 
   private _initialized = false;
@@ -69,8 +73,19 @@ export class RoomView extends LitElement {
     }
   }
 
+  /** The vacation schedule, or null when the room has none. */
+  private get _vacation(): WeekSchedule | null {
+    return "vacation" in this._optimistic ? this._optimistic.vacation! : this.room.vacation;
+  }
+
   private get _week(): WeekSchedule {
-    return this._optimistic[this._profile] ?? this.room[this._profile];
+    if (this._profile === "vacation") return this._vacation ?? this.room.home;
+    return this._optimistic[this._profile] ?? weekFor(this.room, this._profile);
+  }
+
+  /** The vacation tab of a room without a vacation schedule. */
+  private get _noVacation(): boolean {
+    return this._profile === "vacation" && this._vacation === null;
   }
 
   private get _readOnly() {
@@ -89,8 +104,13 @@ export class RoomView extends LitElement {
     return weekdayName(this.hass.locale.language, WEEKDAYS.indexOf(day as (typeof WEEKDAYS)[number]));
   }
 
-  private async _save(data: { enabled?: boolean } & Partial<Record<Profile, WeekSchedule>>) {
-    const profiles = (["home", "away"] as Profile[]).filter((profile) => data[profile]);
+  private async _save(data: {
+    enabled?: boolean;
+    home?: WeekSchedule;
+    away?: WeekSchedule;
+    vacation?: WeekSchedule | null;
+  }) {
+    const profiles = (["home", "away", "vacation"] as Profile[]).filter((profile) => profile in data);
     this._optimistic = { ...this._optimistic, ...Object.fromEntries(profiles.map((p) => [p, data[p]])) };
     try {
       await saveRoom(this.hass, this.room.entity_id, data);
@@ -134,6 +154,31 @@ export class RoomView extends LitElement {
     } catch (err: any) {
       showToast(this, this.localize("error.save", { error: err?.message ?? String(err) }));
     }
+  }
+
+  /** Start the vacation schedule as a copy of the home schedule. */
+  private _createVacation() {
+    const home = this._optimistic.home ?? this.room.home;
+    this._expanded = new Set([this._today]);
+    this._dailyMode = allDaysEqual(home);
+    this._save({ vacation: structuredClone(home) });
+  }
+
+  private _removeVacation() {
+    this._vacationRemoveOpen = false;
+    this._save({ vacation: null });
+  }
+
+  private _renderNoVacation() {
+    return html`<ha-card class="no-vacation">
+      <ha-svg-icon .path=${mdiBeach}></ha-svg-icon>
+      <p>${this.localize("room.vacation_none")}</p>
+      ${this._readOnly
+        ? nothing
+        : html`<button class="filled-button" @click=${this._createVacation}>
+            <ha-svg-icon .path=${mdiPlus}></ha-svg-icon>${this.localize("room.vacation_create")}
+          </button>`}
+    </ha-card>`;
   }
 
   /** Says when the room does not simply follow the house's presence. */
@@ -232,6 +277,7 @@ export class RoomView extends LitElement {
           .value=${this._profile}
           .options=${[
             { value: "home", label: this.localize("presence.home"), icon: mdiHome },
+            { value: "vacation", label: this.localize("presence.vacation"), icon: mdiBeach },
             { value: "away", label: this.localize("presence.away"), icon: mdiWalk },
           ]}
           @value-changed=${(ev: CustomEvent) => {
@@ -241,7 +287,9 @@ export class RoomView extends LitElement {
           }}
         ></shs-segment-control>
 
-        <shs-segment-control
+        ${this._noVacation
+          ? this._renderNoVacation()
+          : html`<shs-segment-control
           .label=${this.localize("room.schedule_mode")}
           .value=${this._dailyMode ? "daily" : "weekly"}
           .options=${[
@@ -299,6 +347,13 @@ export class RoomView extends LitElement {
                 @paste-day=${() => clipboard && this._saveWeek(withDay(week, day, clipboard))}
               ></shs-day-card>`;
             })}
+        ${this._profile === "vacation" && !readOnly
+          ? html`<div class="remove-vacation">
+              <button class="text-button danger" @click=${() => (this._vacationRemoveOpen = true)}>
+                <ha-svg-icon .path=${mdiDeleteOutline}></ha-svg-icon>${this.localize("room.vacation_remove")}
+              </button>
+            </div>`
+          : nothing}`}
       </div>
 
       <shs-block-dialog
@@ -357,6 +412,20 @@ export class RoomView extends LitElement {
           ${this.localize("common.cancel")}
         </button>
         <button slot="actions" class="filled-button danger" @click=${this._remove}>
+          ${this.localize("common.remove")}
+        </button>
+      </shs-dialog>
+
+      <shs-dialog
+        .open=${this._vacationRemoveOpen}
+        .heading=${this.localize("room.vacation_remove")}
+        @closed=${() => (this._vacationRemoveOpen = false)}
+      >
+        <p>${this.localize("room.vacation_remove_text", { name })}</p>
+        <button slot="actions" class="text-button" @click=${() => (this._vacationRemoveOpen = false)}>
+          ${this.localize("common.cancel")}
+        </button>
+        <button slot="actions" class="filled-button danger" @click=${this._removeVacation}>
           ${this.localize("common.remove")}
         </button>
       </shs-dialog>
@@ -422,6 +491,32 @@ export class RoomView extends LitElement {
       .notice {
         margin: 0;
         text-align: center;
+      }
+      .no-vacation {
+        align-items: center;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        padding: 24px 16px;
+        text-align: center;
+      }
+      .no-vacation > ha-svg-icon {
+        --mdc-icon-size: 40px;
+        color: var(--secondary-text-color);
+      }
+      .no-vacation p {
+        margin: 0 0 4px;
+        max-width: 480px;
+      }
+      .no-vacation button,
+      .remove-vacation button {
+        align-items: center;
+        display: inline-flex;
+        gap: 8px;
+      }
+      .remove-vacation {
+        display: flex;
+        justify-content: center;
       }
     `,
   ];

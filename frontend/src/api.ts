@@ -5,6 +5,7 @@ import {
   type PresenceMode,
   type RoomPresence,
   type RoomSettings,
+  type VacationMode,
   type WeekSchedule,
 } from "./types";
 
@@ -22,7 +23,13 @@ export const removeRoom = (hass: HomeAssistant, entityId: string) =>
 export const saveRoom = (
   hass: HomeAssistant,
   entityId: string,
-  data: { enabled?: boolean; home?: WeekSchedule; away?: WeekSchedule } & Partial<RoomSettings>,
+  data: {
+    enabled?: boolean;
+    home?: WeekSchedule;
+    away?: WeekSchedule;
+    /** null removes the vacation schedule. */
+    vacation?: WeekSchedule | null;
+  } & Partial<RoomSettings>,
 ) => hass.callWS({ type: `${DOMAIN}/room/save`, entity_id: entityId, ...data });
 
 /** Put the rooms in this order. */
@@ -42,3 +49,6 @@ export const resumeRoom = (hass: HomeAssistant, entityId: string) =>
 
 export const setPresenceMode = (hass: HomeAssistant, mode: PresenceMode) =>
   hass.callWS({ type: `${DOMAIN}/presence/set`, mode });
+
+export const setVacationMode = (hass: HomeAssistant, mode: VacationMode) =>
+  hass.callWS({ type: `${DOMAIN}/vacation/set`, mode });

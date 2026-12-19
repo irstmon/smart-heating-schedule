@@ -17,12 +17,18 @@
         "data": {
           "presence_entity": "Presence entity",
           "presence_on_state": "Binary sensor “on” means",
+          "vacation_entity": "Vacation entity",
+          "vacation_on_state": "Vacation entity “on” means",
+          "vacation_forced_home": "Vacation also for rooms set to Home",
           "reset_preset": "Leave thermostat presets",
           "admin_only": "Only show the panel to administrators"
         },
         "data_description": {
           "presence_entity": "Decides between the home and away schedules when the presence mode is Auto. A zone counts as away when nobody is in it; a person, device tracker or group when it is not home; a binary sensor or input boolean when it is off, or on if set below.",
           "presence_on_state": "Only applies to a binary sensor or input boolean and is ignored for other entities. Choose Away for a sensor that is on while nobody is home, e.g. a vacation switch.",
+          "vacation_entity": "Decides whether today is a vacation day while the vacation mode is Auto: a binary sensor, input boolean or calendar (on while an event is running). On vacation days, rooms with a vacation schedule use it instead of their home schedule. Leave empty to switch vacation only by hand.",
+          "vacation_on_state": "Choose Workday for a sensor that is on on workdays, such as the Workday integration's. Then every day off, weekends included, counts as a vacation day.",
+          "vacation_forced_home": "When off, rooms whose presence is set to Home keep their home schedule on vacation days. Rooms set to Away always use their away schedule.",
           "reset_preset": "Before a scheduled temperature is set, an active preset (e.g. comfort, eco) is switched to none, so the thermostat does not keep or later restore the preset's temperature. On thermostats without a \"none\" preset only away is left, for home.",
           "admin_only": "Non-admin users can view schedules but never change them."
         }
@@ -39,6 +45,14 @@
           "away": "Away"
         }
       },
+      "vacation_mode": {
+        "name": "Vacation mode",
+        "state": {
+          "auto": "Auto",
+          "on": "On",
+          "off": "Off"
+        }
+      },
       "room_presence": {
         "name": "Presence",
         "state": {
@@ -53,6 +67,7 @@
         "name": "Active schedule",
         "state": {
           "home": "Home",
+          "vacation": "Vacation",
           "away": "Away"
         }
       },
@@ -112,7 +127,7 @@
     },
     "get_schedule": {
       "name": "Get schedule",
-      "description": "Returns the home and away schedule of a thermostat.",
+      "description": "Returns the home, away and vacation schedules of a thermostat.",
       "fields": {
         "entity_id": {
           "name": "Thermostat",
@@ -139,6 +154,10 @@
         "away": {
           "name": "Away schedule",
           "description": "The week schedule used when nobody is home."
+        },
+        "vacation": {
+          "name": "Vacation schedule",
+          "description": "The week schedule used instead of the home schedule on vacation days. null removes it."
         }
       }
     }
@@ -148,6 +167,12 @@
       "options": {
         "home": "Home",
         "away": "Away"
+      }
+    },
+    "vacation_on_state": {
+      "options": {
+        "vacation": "Vacation day",
+        "workday": "Workday"
       }
     }
   }

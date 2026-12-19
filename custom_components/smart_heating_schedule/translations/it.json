@@ -17,12 +17,18 @@
         "data": {
           "presence_entity": "Entità di presenza",
           "presence_on_state": "«Acceso» del sensore binario significa",
+          "vacation_entity": "Entità vacanza",
+          "vacation_on_state": "«Acceso» dell'entità vacanza significa",
+          "vacation_forced_home": "Vacanza anche per le stanze impostate su A casa",
           "reset_preset": "Esci dai preset del termostato",
           "admin_only": "Mostra il pannello solo agli amministratori"
         },
         "data_description": {
           "presence_entity": "Sceglie tra le programmazioni A casa e Fuori casa quando la modalità presenza è Auto. Una zona conta come fuori casa quando non c'è nessuno; una persona, un tracker di dispositivo o un gruppo quando non è a casa; un sensore binario o un input booleano quando è spento, oppure acceso se impostato così qui sotto.",
           "presence_on_state": "Vale solo per un sensore binario o un input booleano; ignorato per le altre entità. Scegli Fuori casa per un sensore acceso quando non c'è nessuno a casa, ad es. un interruttore vacanze.",
+          "vacation_entity": "Decide se oggi è un giorno di vacanza quando la modalità vacanza è su Auto: un sensore binario, un input booleano o un calendario (acceso mentre è in corso un evento). Nei giorni di vacanza le stanze con una programmazione Vacanza la usano al posto di quella A casa. Lascia vuoto per attivare la vacanza solo a mano.",
+          "vacation_on_state": "Scegli Giorno lavorativo per un sensore acceso nei giorni lavorativi, come quello dell'integrazione Workday. Così ogni giorno libero, fine settimana compresi, conta come giorno di vacanza.",
+          "vacation_forced_home": "Se disattivato, le stanze con la presenza impostata su A casa mantengono la programmazione A casa nei giorni di vacanza. Quelle impostate su Fuori casa usano sempre la programmazione Fuori casa.",
           "reset_preset": "Prima di impostare una temperatura programmata, un preset attivo (ad es. comfort, eco) viene portato su nessuno, così il termostato non mantiene né ripristina in seguito la temperatura del preset. Sui termostati senza il preset «nessuno» si esce solo da fuori casa.",
           "admin_only": "Gli utenti non amministratori possono vedere le programmazioni ma mai modificarle."
         }
@@ -39,6 +45,14 @@
           "away": "Fuori casa"
         }
       },
+      "vacation_mode": {
+        "name": "Modalità vacanza",
+        "state": {
+          "auto": "Auto",
+          "on": "Attiva",
+          "off": "Disattiva"
+        }
+      },
       "room_presence": {
         "name": "Presenza",
         "state": {
@@ -53,6 +67,7 @@
         "name": "Programmazione attiva",
         "state": {
           "home": "A casa",
+          "vacation": "Vacanza",
           "away": "Fuori casa"
         }
       },
@@ -112,7 +127,7 @@
     },
     "get_schedule": {
       "name": "Ottieni programmazione",
-      "description": "Restituisce le programmazioni A casa e Fuori casa di un termostato.",
+      "description": "Restituisce le programmazioni A casa, Fuori casa e Vacanza di un termostato.",
       "fields": {
         "entity_id": {
           "name": "Termostato",
@@ -139,6 +154,10 @@
         "away": {
           "name": "Programmazione Fuori casa",
           "description": "La programmazione settimanale usata quando non c'è nessuno in casa."
+        },
+        "vacation": {
+          "name": "Programmazione Vacanza",
+          "description": "La programmazione settimanale usata al posto di quella A casa nei giorni di vacanza. null la rimuove."
         }
       }
     }
@@ -148,6 +167,12 @@
       "options": {
         "home": "A casa",
         "away": "Fuori casa"
+      }
+    },
+    "vacation_on_state": {
+      "options": {
+        "vacation": "Giorno di vacanza",
+        "workday": "Giorno lavorativo"
       }
     }
   }

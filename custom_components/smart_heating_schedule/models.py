@@ -27,6 +27,7 @@ from .const import (
     PRESENCE_DOMAINS,
     PROFILE_AWAY,
     PROFILE_HOME,
+    PROFILE_VACATION,
     SLOT_MINUTES,
     WEEKDAYS,
 )
@@ -81,6 +82,8 @@ class RoomSchedule:
     enabled: bool
     home: WeekSchedule
     away: WeekSchedule = field(repr=False)
+    # Used instead of ``home`` on vacation days; None: home is used then too.
+    vacation: WeekSchedule | None = field(default=None, repr=False)
     # Decides home/away for this room instead of the house's presence entity.
     presence_entity: str | None = None
     # What a manual change does: hold until the next block, for a while, or
@@ -93,7 +96,11 @@ class RoomSchedule:
 
     def week(self, profile: str) -> WeekSchedule:
         """Return the week schedule for a profile."""
-        return self.away if profile == PROFILE_AWAY else self.home
+        if profile == PROFILE_AWAY:
+            return self.away
+        if profile == PROFILE_VACATION and self.vacation is not None:
+            return self.vacation
+        return self.home
 
     def settings_dict(self) -> dict[str, Any]:
         """Return the room settings (everything except the schedules)."""
@@ -111,6 +118,7 @@ class RoomSchedule:
             "enabled": self.enabled,
             PROFILE_HOME: self.home.as_dict(),
             PROFILE_AWAY: self.away.as_dict(),
+            PROFILE_VACATION: self.vacation.as_dict() if self.vacation else None,
             **self.settings_dict(),
         }
 
@@ -219,6 +227,7 @@ def room_from_dict(data: dict[str, Any]) -> RoomSchedule:
         enabled=bool(data.get("enabled", True)),
         home=week_from_dict(data[PROFILE_HOME]),
         away=week_from_dict(data[PROFILE_AWAY]),
+        vacation=week_from_dict(data[PROFILE_VACATION]) if data.get(PROFILE_VACATION) else None,
         **settings,
     )
 

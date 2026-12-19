@@ -18,6 +18,8 @@ from .const import (
     SAVE_DELAY,
     STORAGE_KEY,
     STORAGE_VERSION,
+    VACATION_AUTO,
+    VACATION_MODES,
 )
 from .models import RoomSchedule, convert_week, room_from_dict
 
@@ -41,6 +43,8 @@ class ScheduleStore:
         self.unit: str = hass.config.units.temperature_unit
         self.rooms: dict[str, RoomSchedule] = {}
         self.presence_mode: str = PRESENCE_AUTO
+        # auto follows the vacation entity; on and off force it.
+        self.vacation_mode: str = VACATION_AUTO
         # entity_id -> "home" or "away" for rooms that don't follow the house.
         self.room_presence: dict[str, str] = {}
         # entity_id -> {"key": segment key, "profile": ..., "temperature": ...}
@@ -63,12 +67,16 @@ class ScheduleStore:
             if stored_unit != self.unit:
                 room.home = convert_week(room.home, stored_unit, self.unit)
                 room.away = convert_week(room.away, stored_unit, self.unit)
+                if room.vacation is not None:
+                    room.vacation = convert_week(room.vacation, stored_unit, self.unit)
                 converted = True
             self.rooms[room.entity_id] = room
 
         runtime = await self._runtime_store.async_load() or {}
         if runtime.get("presence_mode") in PRESENCE_MODES:
             self.presence_mode = runtime["presence_mode"]
+        if runtime.get("vacation_mode") in VACATION_MODES:
+            self.vacation_mode = runtime["vacation_mode"]
         self.room_presence = {
             entity_id: mode
             for entity_id, mode in runtime.get("room_presence", {}).items()
@@ -102,6 +110,7 @@ class ScheduleStore:
     def _runtime_to_save(self) -> dict[str, Any]:
         return {
             "presence_mode": self.presence_mode,
+            "vacation_mode": self.vacation_mode,
             "room_presence": self.room_presence,
             "last_applied": self.last_applied,
             "manual": self.manual,

@@ -27,3 +27,6 @@ set_schedule:
     away:
       selector:
         object:
+    vacation:
+      selector:
+        object:

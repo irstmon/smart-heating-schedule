@@ -19,5 +19,6 @@ async def async_get_config_entry_diagnostics(
         "state": engine.as_dict(),
         "last_applied": engine.store.last_applied,
         "room_presence": engine.store.room_presence,
+        "vacation_mode": engine.store.vacation_mode,
         "manual": engine.store.manual,
     }

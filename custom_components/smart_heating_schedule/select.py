@@ -1,4 +1,4 @@
-"""Selects to force the home or away schedules, like Tado's manual Home/Away."""
+"""Selects to force the home or away schedules, like Tado's manual Home/Away, and vacation."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import SmartHeatingConfigEntry
-from .const import PRESENCE_MODES, ROOM_PRESENCE_MODES, SIGNAL_ROOM_ADDED
+from .const import PRESENCE_MODES, ROOM_PRESENCE_MODES, SIGNAL_ROOM_ADDED, VACATION_MODES
 from .engine import ScheduleEngine
 from .entity import GlobalEntity, RoomEntity
 
@@ -23,6 +23,7 @@ async def async_setup_entry(
     async_add_entities(
         [
             PresenceModeSelect(engine),
+            VacationModeSelect(engine),
             *(RoomPresenceSelect(engine, entity_id) for entity_id in engine.store.rooms),
         ]
     )
@@ -51,6 +52,25 @@ class PresenceModeSelect(GlobalEntity, SelectEntity):
     async def async_select_option(self, option: str) -> None:
         """Change the presence mode."""
         await self.engine.async_set_presence_mode(option)
+
+
+class VacationModeSelect(GlobalEntity, SelectEntity):
+    """Auto follows the vacation entity; On and Off force it."""
+
+    _attr_options = VACATION_MODES
+
+    def __init__(self, engine: ScheduleEngine) -> None:
+        """Initialize the select."""
+        super().__init__(engine, "vacation_mode")
+
+    @property
+    def current_option(self) -> str:
+        """Return the vacation mode."""
+        return self.engine.vacation_mode
+
+    async def async_select_option(self, option: str) -> None:
+        """Change the vacation mode."""
+        await self.engine.async_set_vacation_mode(option)
 
 
 class RoomPresenceSelect(RoomEntity, SelectEntity):

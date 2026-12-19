@@ -17,12 +17,18 @@
         "data": {
           "presence_entity": "Aanwezigheidsentiteit",
           "presence_on_state": "Binaire sensor „aan” betekent",
+          "vacation_entity": "Vakantie-entiteit",
+          "vacation_on_state": "Vakantie-entiteit „aan” betekent",
+          "vacation_forced_home": "Vakantie ook voor ruimtes die vast op Thuis staan",
           "reset_preset": "Thermostaatvoorinstellingen verlaten",
           "admin_only": "Paneel alleen tonen aan beheerders"
         },
         "data_description": {
           "presence_entity": "Bepaalt of het thuis- of afwezig-schema geldt wanneer de aanwezigheidsmodus op Automatisch staat. Een zone telt als afwezig als er niemand in is; een persoon, apparaattracker of groep als die niet thuis is; een binaire sensor of input boolean als die uit staat, of aan als dat hieronder is ingesteld.",
           "presence_on_state": "Geldt alleen voor een binaire sensor of input boolean en wordt genegeerd voor andere entiteiten. Kies Afwezig voor een sensor die aan staat als er niemand thuis is, bijv. een vakantieschakelaar.",
+          "vacation_entity": "Bepaalt of vandaag een vakantiedag is als de vakantiemodus op Automatisch staat: een binaire sensor, input boolean of agenda (aan zolang er een afspraak loopt). Op vakantiedagen gebruiken ruimtes met een vakantieschema dat in plaats van hun Thuis-schema. Laat leeg om vakantie alleen met de hand te schakelen.",
+          "vacation_on_state": "Kies Werkdag voor een sensor die op werkdagen aan is, zoals die van de Workday-integratie. Dan telt elke vrije dag, ook het weekend, als vakantiedag.",
+          "vacation_forced_home": "Staat dit uit, dan houden ruimtes waarvan de aanwezigheid vast op Thuis staat op vakantiedagen hun Thuis-schema. Ruimtes vast op Afwezig gebruiken altijd hun Afwezig-schema.",
           "reset_preset": "Voordat een geplande temperatuur wordt ingesteld, wordt een actieve voorinstelling (bijv. comfort, eco) op geen gezet, zodat de thermostaat de temperatuur van de voorinstelling niet behoudt of later herstelt. Bij thermostaten zonder voorinstelling „geen” wordt alleen afwezig verlaten.",
           "admin_only": "Gebruikers zonder beheerdersrechten kunnen schema's bekijken maar nooit wijzigen."
         }
@@ -39,6 +45,14 @@
           "away": "Afwezig"
         }
       },
+      "vacation_mode": {
+        "name": "Vakantiemodus",
+        "state": {
+          "auto": "Automatisch",
+          "on": "Aan",
+          "off": "Uit"
+        }
+      },
       "room_presence": {
         "name": "Aanwezigheid",
         "state": {
@@ -53,6 +67,7 @@
         "name": "Actief schema",
         "state": {
           "home": "Thuis",
+          "vacation": "Vakantie",
           "away": "Afwezig"
         }
       },
@@ -112,7 +127,7 @@
     },
     "get_schedule": {
       "name": "Schema ophalen",
-      "description": "Geeft het thuis- en afwezig-schema van een thermostaat terug.",
+      "description": "Geeft het Thuis-, Afwezig- en vakantieschema van een thermostaat.",
       "fields": {
         "entity_id": {
           "name": "Thermostaat",
@@ -139,6 +154,10 @@
         "away": {
           "name": "Afwezig-schema",
           "description": "Het weekschema dat geldt als er niemand thuis is."
+        },
+        "vacation": {
+          "name": "Vakantieschema",
+          "description": "Het weekschema dat op vakantiedagen in plaats van het Thuis-schema geldt. null verwijdert het."
         }
       }
     }
@@ -148,6 +167,12 @@
       "options": {
         "home": "Thuis",
         "away": "Afwezig"
+      }
+    },
+    "vacation_on_state": {
+      "options": {
+        "vacation": "Vakantiedag",
+        "workday": "Werkdag"
       }
     }
   }

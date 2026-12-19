@@ -37,6 +37,9 @@ from .const import (
     CONF_PRESENCE_ENTITY,
     CONF_PRESENCE_ON_STATE,
     CONF_RESET_PRESET,
+    CONF_VACATION_ENTITY,
+    CONF_VACATION_FORCED_HOME,
+    CONF_VACATION_ON_STATE,
     DEFAULT_PRESENCE_ENTITY,
     DOMAIN,
     EVENT_BLOCK_STARTED,
@@ -47,19 +50,27 @@ from .const import (
     PRESENCE_DEBOUNCE,
     PROFILE_AWAY,
     PROFILE_HOME,
+    PROFILE_VACATION,
     ROOM_PRESENCE_HOUSE,
     SIGNAL_ROOM_ADDED,
     SIGNAL_ROOM_REMOVED,
     SIGNAL_UPDATED,
+    VACATION_AUTO,
+    VACATION_ON,
+    VACATION_ON_VACATION,
+    VACATION_ON_WORKDAY,
 )
 from .models import RoomSchedule, WeekSchedule, default_room
-from .presence import is_home
+from .presence import is_home, is_vacation
 from .resolver import Segment, segment_at
 from .store import ScheduleStore
 
 _LOGGER = logging.getLogger(__name__)
 
 RETRY_DELAY = 300
+
+# Marks a keyword argument that was not passed, where None means "remove".
+UNSET: Any = object()
 
 
 class Reason(StrEnum):
@@ -90,7 +101,15 @@ class ScheduleEngine:
         self.presence_entity: str = entry.options.get(CONF_PRESENCE_ENTITY, DEFAULT_PRESENCE_ENTITY)
         self.presence_on_state: str = entry.options.get(CONF_PRESENCE_ON_STATE, PROFILE_HOME)
         self.reset_preset: bool = entry.options.get(CONF_RESET_PRESET, False)
-        # The house's profile; rooms can have their own, see ``profiles``.
+        self.vacation_entity: str | None = entry.options.get(CONF_VACATION_ENTITY) or None
+        self.vacation_on_state: str = entry.options.get(
+            CONF_VACATION_ON_STATE, VACATION_ON_VACATION
+        )
+        self.vacation_forced_home: bool = entry.options.get(CONF_VACATION_FORCED_HOME, True)
+        # The house's home or away, from presence alone.
+        self.presence_profile: str = PROFILE_HOME
+        # The house's profile: presence_profile, or vacation on a vacation day
+        # at home. Rooms can have their own, see ``profiles``.
         self.profile: str = PROFILE_HOME
         self.profiles: dict[str, str] = {}
         self.segments: dict[str, Segment] = {}
@@ -112,7 +131,7 @@ class ScheduleEngine:
 
     async def async_start(self) -> None:
         """Start tracking presence and schedule the rooms."""
-        self.profile = self._compute_profile()
+        self._update_house_profile()
         self.profiles = {
             entity_id: self._room_profile(room) for entity_id, room in self.store.rooms.items()
         }
@@ -180,8 +199,41 @@ class ScheduleEngine:
             on_means_home=self.presence_on_state != PROFILE_AWAY,
         )
 
+    @property
+    def vacation_mode(self) -> str:
+        """Return the vacation mode: auto, on or off."""
+        return self.store.vacation_mode
+
+    @property
+    def detected_vacation(self) -> bool | None:
+        """Return what the vacation entity says, None if unknown or not set up."""
+        if not self.vacation_entity:
+            return None
+        return is_vacation(
+            self.hass.states.get(self.vacation_entity),
+            on_means_vacation=self.vacation_on_state != VACATION_ON_WORKDAY,
+        )
+
+    @property
+    def vacation_active(self) -> bool:
+        """Return whether today is a vacation day.
+
+        Unknown counts as no vacation: the normal schedule heats rather earlier.
+        """
+        if self.store.vacation_mode != VACATION_AUTO:
+            return self.store.vacation_mode == VACATION_ON
+        return self.detected_vacation is True
+
+    def _update_house_profile(self) -> None:
+        self.presence_profile = self._compute_profile()
+        self.profile = (
+            PROFILE_VACATION
+            if self.presence_profile == PROFILE_HOME and self.vacation_active
+            else self.presence_profile
+        )
+
     def _compute_profile(self) -> str:
-        """Return the house's profile."""
+        """Return the house's home or away."""
         if self.store.presence_mode != PRESENCE_AUTO:
             return self.store.presence_mode
         # Unknown presence is treated as home: better warm than cold.
@@ -192,25 +244,41 @@ class ScheduleEngine:
 
         A room set to home or away gets that. Otherwise the house's manual
         Home/Away applies, and on Auto the room follows its own presence
-        entity if it has one, else the house's.
+        entity if it has one, else the house's. On a vacation day, home
+        becomes vacation for rooms with a vacation schedule (for rooms set to
+        home only if ``vacation_forced_home``).
         """
-        if mode := self.store.room_presence.get(room.entity_id):
-            return mode
-        if self.store.presence_mode != PRESENCE_AUTO or not room.presence_entity:
-            return self.profile
-        return PROFILE_AWAY if self._detect_home(room.presence_entity) is False else PROFILE_HOME
+        forced = self.store.room_presence.get(room.entity_id)
+        if forced:
+            profile = forced
+        elif self.store.presence_mode != PRESENCE_AUTO or not room.presence_entity:
+            profile = self.presence_profile
+        else:
+            profile = (
+                PROFILE_AWAY if self._detect_home(room.presence_entity) is False else PROFILE_HOME
+            )
+        if (
+            profile == PROFILE_HOME
+            and room.vacation is not None
+            and self.vacation_active
+            and (not forced or self.vacation_forced_home)
+        ):
+            return PROFILE_VACATION
+        return profile
 
     def room_presence(self, entity_id: str) -> str:
         """Return a room's presence mode: house, home or away."""
         return self.store.room_presence.get(entity_id, ROOM_PRESENCE_HOUSE)
 
     def _track_presence_entities(self) -> None:
-        """Listen to the house's presence entity and those of the rooms."""
+        """Listen to the presence entities of the house and rooms, and the vacation entity."""
         if self._presence_unsub:
             self._presence_unsub()
         entities = {self.presence_entity} | {
             room.presence_entity for room in self.store.rooms.values() if room.presence_entity
         }
+        if self.vacation_entity:
+            entities.add(self.vacation_entity)
         self._presence_unsub = async_track_state_change_event(
             self.hass, sorted(entities), self._presence_changed
         )
@@ -231,7 +299,7 @@ class ScheduleEngine:
     @callback
     def _async_update_profile(self) -> None:
         """Recalculate the house's and rooms' profiles; apply the rooms that changed."""
-        self.profile = self._compute_profile()
+        self._update_house_profile()
         for entity_id, room in list(self.store.rooms.items()):
             profile = self._room_profile(room)
             if profile != self.profiles.get(entity_id):
@@ -243,6 +311,12 @@ class ScheduleEngine:
     async def async_set_presence_mode(self, mode: str) -> None:
         """Set the presence mode (auto follows the presence entity)."""
         self.store.presence_mode = mode
+        self.store.async_schedule_runtime_save()
+        self._async_update_profile()
+
+    async def async_set_vacation_mode(self, mode: str) -> None:
+        """Set the vacation mode (auto follows the vacation entity)."""
+        self.store.vacation_mode = mode
         self.store.async_schedule_runtime_save()
         self._async_update_profile()
 
@@ -583,11 +657,13 @@ class ScheduleEngine:
         enabled: bool | None = None,
         home: WeekSchedule | None = None,
         away: WeekSchedule | None = None,
+        vacation: WeekSchedule | None = UNSET,
         settings: dict[str, Any] | None = None,
     ) -> RoomSchedule:
         """Change a room's schedule, enabled flag and/or settings.
 
-        ``settings`` is validated with ``ROOM_SETTINGS_SCHEMA``.
+        ``vacation`` None removes the vacation schedule. ``settings`` is
+        validated with ``ROOM_SETTINGS_SCHEMA``.
         """
         room = self._require_room(entity_id)
         was_enabled = room.enabled
@@ -598,6 +674,11 @@ class ScheduleEngine:
             room.home = home
         if away is not None:
             room.away = away
+        if vacation is not UNSET:
+            room.vacation = vacation
+            # A vacation schedule was added or removed: on a vacation day the
+            # room switches between home and vacation, applied below.
+            self.profiles[entity_id] = self._room_profile(room)
         for key, value in (settings or {}).items():
             setattr(room, key, value)
         self.store.async_schedule_save()
@@ -623,11 +704,15 @@ class ScheduleEngine:
             await self.async_evaluate(room.entity_id, Reason.EDIT)
             return
         await self.async_update_room(
-            room.entity_id, enabled=room.enabled, home=room.home, away=room.away
+            room.entity_id,
+            enabled=room.enabled,
+            home=room.home,
+            away=room.away,
+            vacation=room.vacation,
         )
 
     async def async_copy_room(self, source: str, targets: list[str]) -> None:
-        """Copy the home and away schedule of one room to other rooms."""
+        """Copy the home, away and vacation schedules of one room to other rooms."""
         room = self._require_room(source)
         for target in targets:
             if target == source:
@@ -639,6 +724,7 @@ class ScheduleEngine:
                     enabled=existing.enabled if existing else True,
                     home=deepcopy(room.home),
                     away=deepcopy(room.away),
+                    vacation=deepcopy(room.vacation),
                 )
             )
 
@@ -744,6 +830,12 @@ class ScheduleEngine:
                 "profile": self.profile,
                 "entity_id": self.presence_entity,
                 "detected_home": self.detected_home,
+            },
+            "vacation": {
+                "mode": self.vacation_mode,
+                "active": self.vacation_active,
+                "entity_id": self.vacation_entity,
+                "detected": self.detected_vacation,
             },
             "rooms": [
                 {

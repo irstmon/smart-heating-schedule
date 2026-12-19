@@ -20,11 +20,12 @@ from .const import (
     DOMAIN,
     PROFILE_AWAY,
     PROFILE_HOME,
+    PROFILE_VACATION,
     SERVICE_GET_SCHEDULE,
     SERVICE_RESUME_SCHEDULE,
     SERVICE_SET_SCHEDULE,
 )
-from .engine import ScheduleEngine
+from .engine import UNSET, ScheduleEngine
 from .models import default_room, week_from_dict
 
 GET_SCHEDULE_SCHEMA = vol.Schema({vol.Required(ATTR_ENTITY_ID): cv.entity_domain(CLIMATE_DOMAIN)})
@@ -34,6 +35,8 @@ SET_SCHEDULE_SCHEMA = vol.Schema(
         vol.Optional("enabled"): cv.boolean,
         vol.Optional(PROFILE_HOME): dict,
         vol.Optional(PROFILE_AWAY): dict,
+        # null removes the vacation schedule.
+        vol.Optional(PROFILE_VACATION): vol.Any(None, dict),
     }
 )
 
@@ -71,6 +74,7 @@ def async_setup_services(hass: HomeAssistant) -> None:
             "enabled": data["enabled"],
             PROFILE_HOME: data[PROFILE_HOME],
             PROFILE_AWAY: data[PROFILE_AWAY],
+            PROFILE_VACATION: data[PROFILE_VACATION],
             "unit": engine.store.unit,
         }
 
@@ -80,8 +84,8 @@ def async_setup_services(hass: HomeAssistant) -> None:
         try:
             weeks = {
                 profile: week_from_dict(call.data[profile])
-                for profile in (PROFILE_HOME, PROFILE_AWAY)
-                if profile in call.data
+                for profile in (PROFILE_HOME, PROFILE_AWAY, PROFILE_VACATION)
+                if call.data.get(profile) is not None
             }
         except vol.Invalid as err:
             raise ServiceValidationError(
@@ -94,6 +98,7 @@ def async_setup_services(hass: HomeAssistant) -> None:
             room.enabled = call.data.get("enabled", True)
             room.home = weeks.get(PROFILE_HOME, room.home)
             room.away = weeks.get(PROFILE_AWAY, room.away)
+            room.vacation = weeks.get(PROFILE_VACATION)
             await engine.async_set_room(room)
             return
         await engine.async_update_room(
@@ -101,6 +106,7 @@ def async_setup_services(hass: HomeAssistant) -> None:
             enabled=call.data.get("enabled"),
             home=weeks.get(PROFILE_HOME),
             away=weeks.get(PROFILE_AWAY),
+            vacation=weeks.get(PROFILE_VACATION) if PROFILE_VACATION in call.data else UNSET,
         )
 
     hass.services.async_register(DOMAIN, SERVICE_RESUME_SCHEDULE, resume_schedule)
