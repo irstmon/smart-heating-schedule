@@ -549,6 +549,8 @@ class ScheduleEngine:
         if (
             room.manual_change == MANUAL_TIMER
             and old_state is not None
+            # Coming back after being unavailable is not a change by hand.
+            and old_state.state not in (STATE_UNAVAILABLE, STATE_UNKNOWN)
             and _setpoint(old_state) != _setpoint(state)
         ):
             # Changed again by hand: the timer starts over.
