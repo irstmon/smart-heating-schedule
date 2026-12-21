@@ -7,6 +7,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from freezegun.api import FrozenDateTimeFactory
+from homeassistant.const import STATE_UNAVAILABLE
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 import pytest
@@ -205,6 +206,37 @@ async def test_manual_change_for_a_set_time(
 
     await move_to(hass, freezer, datetime(2026, 10, 27, 0, 30, 1, tzinfo=TZ))
     assert set_temperature[-1].data["temperature"] == 18.0
+    assert not engine.room_status(CLIMATE)["overridden"]
+
+
+async def test_timer_keeps_running_while_thermostat_is_unavailable(
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer, set_temperature, heat_state
+) -> None:
+    engine = await start_with_room(
+        hass, config_entry, heat_state, manual_change="timer", manual_duration=30
+    )
+    await move_to(hass, freezer, datetime(2026, 10, 26, 12, 15, tzinfo=TZ))
+    thermostat(hass, heat_state, 23)
+    await hass.async_block_till_done()
+    until = engine.room_status(CLIMATE)["overridden_until"]
+    assert until == "2026-10-26T11:45:00+00:00"
+
+    # A short outage is not another change by hand: the timer goes on.
+    await move_to(hass, freezer, datetime(2026, 10, 26, 12, 30, tzinfo=TZ))
+    hass.states.async_set(CLIMATE, STATE_UNAVAILABLE, {})
+    await hass.async_block_till_done()
+    thermostat(hass, heat_state, 23)
+    await hass.async_block_till_done()
+    assert engine.room_status(CLIMATE)["overridden_until"] == until
+
+    # Another change by hand still starts it over.
+    await move_to(hass, freezer, datetime(2026, 10, 26, 12, 35, tzinfo=TZ))
+    thermostat(hass, heat_state, 24)
+    await hass.async_block_till_done()
+    assert engine.room_status(CLIMATE)["overridden_until"] == "2026-10-26T12:05:00+00:00"
+
+    await move_to(hass, freezer, datetime(2026, 10, 26, 13, 5, 1, tzinfo=TZ))
+    assert set_temperature[-1].data["temperature"] == 20.0
     assert not engine.room_status(CLIMATE)["overridden"]
 
 
