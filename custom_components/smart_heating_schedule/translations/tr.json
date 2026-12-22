@@ -19,6 +19,7 @@
           "presence_on_state": "İkili sensörün “açık” durumu şu anlama gelir",
           "vacation_entity": "Tatil varlığı",
           "vacation_on_state": "Tatil varlığının “açık” durumu şu anlama gelir",
+          "vacation_over_away": "Tatil, Dışarıda'dan önceliklidir",
           "vacation_forced_home": "Evde olarak sabitlenen odalar için de tatil",
           "reset_preset": "Termostat ön ayarlarından çık",
           "admin_only": "Paneli yalnızca yöneticilere göster"
@@ -26,9 +27,10 @@
         "data_description": {
           "presence_entity": "Ev durumu modu Otomatik olduğunda Evde ve Dışarıda programları arasında seçim yapar. Bir bölge, içinde kimse yokken dışarıda sayılır; bir kişi, cihaz izleyici veya grup evde değilken; bir ikili sensör veya giriş boole değeri kapalıyken veya aşağıda öyle ayarlandıysa açıkken.",
           "presence_on_state": "Yalnızca ikili sensör veya giriş boole değeri için geçerlidir; diğer varlıklarda yok sayılır. Evde kimse yokken açık olan bir sensör için Dışarıda'yı seçin, ör. bir tatil anahtarı.",
-          "vacation_entity": "Tatil modu Otomatik iken bugünün tatil günü olup olmadığına karar verir: ikili sensör, giriş boole değeri veya takvim (bir etkinlik sürerken açık). Tatil günlerinde Tatil programı olan odalar Evde programı yerine onu kullanır. Tatili yalnızca elle açmak için boş bırakın.",
+          "vacation_entity": "Tatil modu Otomatik iken bugünün tatil günü olup olmadığına karar verir: ikili sensör, giriş boole değeri veya takvim (bir etkinlik sürerken açık). Tatil günlerinde ne geçerli olacağı aşağıdaki seçeneklerle ayarlanır. Tatili yalnızca elle açmak için boş bırakın.",
           "vacation_on_state": "İş günlerinde açık olan bir sensör için (ör. Workday entegrasyonununki) İş günü'nü seçin. Böylece hafta sonları dahil her izin günü tatil günü sayılır.",
-          "vacation_forced_home": "Kapalıyken, ev durumu Evde olarak sabitlenen odalar tatil günlerinde Evde programını korur. Dışarıda olarak sabitlenen odalar her zaman Dışarıda programını kullanır.",
+          "vacation_over_away": "Kapalı: tatil günleri evde geçirilen günlerdir ve Tatil programı yalnızca Evde programının yerini alır. Dışarıda yine önceliklidir; Tatil programı olmayan odalar her zamanki gibi Evde/Dışarıda'yı izler. Açık: Tado'nun tatil modu gibi, kimsenin evde olmadığı günler için. Tatil etkin olduğu sürece Tatil programı olan odalar onu, diğer tüm odalar Dışarıda programını kullanır; evde birinin olup olmamasından ve odaların ev durumu ayarından bağımsızdır.",
+          "vacation_forced_home": "Yalnızca tatil Dışarıda'dan öncelikli değilken. Kapalıyken, ev durumu Evde olarak sabitlenen odalar tatil günlerinde Evde programını korur. Dışarıda olarak sabitlenen odalar her zaman Dışarıda programını kullanır.",
           "reset_preset": "Programlanmış bir sıcaklık ayarlanmadan önce etkin ön ayar (ör. konfor, eko) yok olarak değiştirilir; böylece termostat ön ayarın sıcaklığını korumaz veya daha sonra geri yüklemez. “Yok” ön ayarı olmayan termostatlarda yalnızca dışarıda modundan çıkılır.",
           "admin_only": "Yönetici olmayan kullanıcılar programları görebilir ama asla değiştiremez."
         }
@@ -157,7 +159,7 @@
         },
         "vacation": {
           "name": "Tatil programı",
-          "description": "Tatil günlerinde Evde programı yerine kullanılan haftalık program. null onu kaldırır."
+          "description": "Tatil günleri için haftalık program; tatil seçeneklerine bakın. null onu kaldırır."
         }
       }
     }

@@ -19,6 +19,7 @@
           "presence_on_state": "“Ligado” do sensor binário significa",
           "vacation_entity": "Entidade de férias",
           "vacation_on_state": "“Ligado” da entidade de férias significa",
+          "vacation_over_away": "Férias têm prioridade sobre Fora",
           "vacation_forced_home": "Férias também para cômodos fixados em Em casa",
           "reset_preset": "Sair das predefinições do termostato",
           "admin_only": "Mostrar o painel somente para administradores"
@@ -26,9 +27,10 @@
         "data_description": {
           "presence_entity": "Escolhe entre as programações Em casa e Fora quando o modo de presença é Automático. Uma zona conta como fora quando não há ninguém nela; uma pessoa, um rastreador de dispositivo ou um grupo quando não está em casa; um sensor binário ou um booleano de entrada quando está desligado, ou ligado se configurado assim abaixo.",
           "presence_on_state": "Aplica-se apenas a um sensor binário ou booleano de entrada; é ignorado para outras entidades. Escolha Fora para um sensor que fica ligado quando não há ninguém em casa, por ex. um interruptor de férias.",
-          "vacation_entity": "Decide se hoje é um dia de férias enquanto o modo férias está em Automático: um sensor binário, um booleano de entrada ou um calendário (ligado enquanto um evento está em andamento). Em dias de férias, os cômodos com programação Férias a usam em vez da programação Em casa. Deixe vazio para ativar as férias só manualmente.",
+          "vacation_entity": "Decide se hoje é um dia de férias enquanto o modo férias está em Automático: um sensor binário, um booleano de entrada ou um calendário (ligado enquanto um evento está em andamento). O que vale em dias de férias é definido nas opções abaixo. Deixe vazio para ativar as férias só manualmente.",
           "vacation_on_state": "Escolha Dia útil para um sensor ligado nos dias úteis, como o da integração Workday. Assim, cada dia de folga, incluindo fins de semana, conta como dia de férias.",
-          "vacation_forced_home": "Se desligado, os cômodos com presença fixada em Em casa mantêm a programação Em casa em dias de férias. Os fixados em Fora usam sempre a programação Fora.",
+          "vacation_over_away": "Desligado: dias de férias são dias em casa e a programação Férias substitui só a programação Em casa. Fora continua tendo prioridade e os cômodos sem programação Férias seguem Em casa/Fora como sempre. Ligado: como o modo férias da Tado, para dias em que ninguém está em casa. Enquanto as férias estiverem ativas, os cômodos com programação Férias a usam e todos os outros a programação Fora, haja alguém em casa ou não e seja qual for a presença definida nos cômodos.",
+          "vacation_forced_home": "Só enquanto as férias não têm prioridade sobre Fora. Se desligado, os cômodos com presença fixada em Em casa mantêm a programação Em casa em dias de férias. Os fixados em Fora usam sempre a programação Fora.",
           "reset_preset": "Antes de definir uma temperatura programada, uma predefinição ativa (por ex. conforto, eco) é mudada para nenhuma, para que o termostato não mantenha nem restaure depois a temperatura da predefinição. Em termostatos sem a predefinição “nenhuma”, só se sai de ausente.",
           "admin_only": "Usuários que não são administradores podem ver as programações, mas nunca alterá-las."
         }
@@ -157,7 +159,7 @@
         },
         "vacation": {
           "name": "Programação Férias",
-          "description": "A programação semanal usada em vez da programação Em casa em dias de férias. null a remove."
+          "description": "A programação semanal para dias de férias; veja as opções de férias. null a remove."
         }
       }
     }

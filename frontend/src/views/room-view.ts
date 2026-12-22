@@ -156,12 +156,17 @@ export class RoomView extends LitElement {
     }
   }
 
-  /** Start the vacation schedule as a copy of the home schedule. */
+  /**
+   * Start the vacation schedule as a copy of the schedule the room uses on
+   * vacation days without one: away when vacation takes priority, else home.
+   */
   private _createVacation() {
-    const home = this._optimistic.home ?? this.room.home;
+    const source = this.state.vacation.over_away
+      ? (this._optimistic.away ?? this.room.away)
+      : (this._optimistic.home ?? this.room.home);
     this._expanded = new Set([this._today]);
-    this._dailyMode = allDaysEqual(home);
-    this._save({ vacation: structuredClone(home) });
+    this._dailyMode = allDaysEqual(source);
+    this._save({ vacation: structuredClone(source) });
   }
 
   private _removeVacation() {
@@ -172,7 +177,9 @@ export class RoomView extends LitElement {
   private _renderNoVacation() {
     return html`<ha-card class="no-vacation">
       <ha-svg-icon .path=${mdiBeach}></ha-svg-icon>
-      <p>${this.localize("room.vacation_none")}</p>
+      <p>
+        ${this.localize(this.state.vacation.over_away ? "room.vacation_none_over" : "room.vacation_none")}
+      </p>
       ${this._readOnly
         ? nothing
         : html`<button class="filled-button" @click=${this._createVacation}>
@@ -421,7 +428,12 @@ export class RoomView extends LitElement {
         .heading=${this.localize("room.vacation_remove")}
         @closed=${() => (this._vacationRemoveOpen = false)}
       >
-        <p>${this.localize("room.vacation_remove_text", { name })}</p>
+        <p>
+          ${this.localize(
+            this.state.vacation.over_away ? "room.vacation_remove_text_over" : "room.vacation_remove_text",
+            { name },
+          )}
+        </p>
         <button slot="actions" class="text-button" @click=${() => (this._vacationRemoveOpen = false)}>
           ${this.localize("common.cancel")}
         </button>

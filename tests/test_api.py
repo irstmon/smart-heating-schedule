@@ -22,6 +22,7 @@ from custom_components.smart_heating_schedule.const import (
     CONF_RESET_PRESET,
     CONF_VACATION_FORCED_HOME,
     CONF_VACATION_ON_STATE,
+    CONF_VACATION_OVER_AWAY,
     DOMAIN,
 )
 from custom_components.smart_heating_schedule.diagnostics import (
@@ -177,6 +178,7 @@ async def test_config_and_options_flow(hass: HomeAssistant) -> None:
         CONF_PRESENCE_ENTITY: "zone.home",
         CONF_PRESENCE_ON_STATE: "home",
         CONF_VACATION_ON_STATE: "vacation",
+        CONF_VACATION_OVER_AWAY: False,
         CONF_VACATION_FORCED_HOME: True,
         CONF_RESET_PRESET: False,
         CONF_ADMIN_ONLY: False,
@@ -197,6 +199,7 @@ async def test_config_and_options_flow(hass: HomeAssistant) -> None:
             CONF_PRESENCE_ENTITY: "binary_sensor.anyone_home",
             CONF_PRESENCE_ON_STATE: "home",
             CONF_VACATION_ON_STATE: "vacation",
+            CONF_VACATION_OVER_AWAY: False,
             CONF_VACATION_FORCED_HOME: True,
             CONF_RESET_PRESET: True,
             CONF_ADMIN_ONLY: True,
@@ -217,6 +220,7 @@ async def test_config_and_options_flow(hass: HomeAssistant) -> None:
             CONF_PRESENCE_ENTITY: "binary_sensor.anyone_home",
             CONF_PRESENCE_ON_STATE: "away",
             CONF_VACATION_ON_STATE: "vacation",
+            CONF_VACATION_OVER_AWAY: False,
             CONF_VACATION_FORCED_HOME: True,
             CONF_RESET_PRESET: True,
             CONF_ADMIN_ONLY: True,

@@ -23,6 +23,7 @@ from custom_components.smart_heating_schedule.const import (
     CONF_VACATION_ENTITY,
     CONF_VACATION_FORCED_HOME,
     CONF_VACATION_ON_STATE,
+    CONF_VACATION_OVER_AWAY,
     DOMAIN,
     PRESENCE_DEBOUNCE,
 )
@@ -237,6 +238,7 @@ async def test_vacation_mode_select(
         "active": False,
         "entity_id": None,
         "detected": None,
+        "over_away": False,
     }
 
     await hass.services.async_call(
@@ -301,6 +303,77 @@ async def test_rooms_set_to_home(
     await engine.async_set_room_presence(CLIMATE, "away")
     await hass.async_block_till_done()
     assert engine.room_status(CLIMATE)["profile"] == "away"
+
+
+@pytest.fixture
+def over_away_entry(hass: HomeAssistant) -> MockConfigEntry:
+    """Return a config entry where vacation takes priority over away, like Tado."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        options={
+            CONF_PRESENCE_ENTITY: "zone.home",
+            CONF_VACATION_ENTITY: VACATION,
+            CONF_VACATION_OVER_AWAY: True,
+        },
+    )
+    entry.add_to_hass(hass)
+    return entry
+
+
+async def test_vacation_over_away(
+    hass: HomeAssistant, over_away_entry: MockConfigEntry, freezer, set_temperature, heat_state
+) -> None:
+    engine = await start(hass, over_away_entry, heat_state)
+    office = "climate.office"
+    hass.states.async_set(office, "heat", heat_state)
+    await engine.async_add_room(office)
+    await hass.async_block_till_done()
+
+    # Nobody home: without vacation, both rooms are away.
+    hass.states.async_set("zone.home", "0")
+    await settle(hass, freezer)
+    assert engine.room_status(CLIMATE)["profile"] == "away"
+
+    # Vacation wins over away: the vacation schedule where there is one,
+    # the away schedule elsewhere.
+    hass.states.async_set(VACATION, "on")
+    await settle(hass, freezer)
+    assert engine.profile == "vacation"
+    assert engine.room_status(CLIMATE)["profile"] == "vacation"
+    assert engine.room_status(office)["profile"] == "away"
+    assert engine.as_dict()["vacation"]["over_away"] is True
+    temperatures = {call.data["entity_id"]: call.data["temperature"] for call in set_temperature}
+    assert temperatures == {CLIMATE: 21.0, office: 16.0}
+
+    # Someone comes home: still vacation, and rooms without a vacation
+    # schedule stay away.
+    hass.states.async_set("zone.home", "1")
+    await settle(hass, freezer)
+    assert engine.room_status(CLIMATE)["profile"] == "vacation"
+    assert engine.room_status(office)["profile"] == "away"
+
+    # Vacation ends: back to Home/Away.
+    hass.states.async_set(VACATION, "off")
+    await settle(hass, freezer)
+    assert engine.profile == "home"
+    assert engine.room_status(CLIMATE)["profile"] == "home"
+    assert engine.room_status(office)["profile"] == "home"
+
+
+@pytest.mark.parametrize("presence", ["home", "away"])
+async def test_vacation_over_away_wins_over_rooms_set_by_hand(
+    hass: HomeAssistant,
+    over_away_entry: MockConfigEntry,
+    freezer,
+    set_temperature,
+    heat_state,
+    presence: str,
+) -> None:
+    hass.states.async_set(VACATION, "on")
+    engine = await start(hass, over_away_entry, heat_state)
+    await engine.async_set_room_presence(CLIMATE, presence)
+    await hass.async_block_till_done()
+    assert engine.room_status(CLIMATE)["profile"] == "vacation"
 
 
 async def _result(client) -> dict:

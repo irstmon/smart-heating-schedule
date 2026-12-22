@@ -75,6 +75,8 @@ export interface PanelState {
     entity_id: string | null;
     /** What the vacation entity says; null if unknown or not set up. */
     detected: boolean | null;
+    /** Vacation wins over away: rooms without a vacation schedule are away. */
+    over_away: boolean;
   };
   rooms: Room[];
 }

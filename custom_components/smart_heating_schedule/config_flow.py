@@ -29,6 +29,7 @@ from .const import (
     CONF_VACATION_ENTITY,
     CONF_VACATION_FORCED_HOME,
     CONF_VACATION_ON_STATE,
+    CONF_VACATION_OVER_AWAY,
     DEFAULT_PRESENCE_ENTITY,
     DOMAIN,
     PRESENCE_DOMAINS,
@@ -62,6 +63,7 @@ OPTIONS_SCHEMA = vol.Schema(
                 translation_key=CONF_VACATION_ON_STATE,
             )
         ),
+        vol.Required(CONF_VACATION_OVER_AWAY): BooleanSelector(),
         vol.Required(CONF_VACATION_FORCED_HOME): BooleanSelector(),
         vol.Required(CONF_RESET_PRESET): BooleanSelector(),
         vol.Required(CONF_ADMIN_ONLY): BooleanSelector(),
@@ -72,6 +74,7 @@ DEFAULT_OPTIONS = {
     CONF_PRESENCE_ENTITY: DEFAULT_PRESENCE_ENTITY,
     CONF_PRESENCE_ON_STATE: PROFILE_HOME,
     CONF_VACATION_ON_STATE: VACATION_ON_VACATION,
+    CONF_VACATION_OVER_AWAY: False,
     CONF_VACATION_FORCED_HOME: True,
     CONF_RESET_PRESET: False,
     CONF_ADMIN_ONLY: False,

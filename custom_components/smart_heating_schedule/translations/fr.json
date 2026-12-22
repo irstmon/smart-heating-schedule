@@ -19,6 +19,7 @@
           "presence_on_state": "« Activé » du capteur binaire signifie",
           "vacation_entity": "Entité de vacances",
           "vacation_on_state": "« Activé » de l'entité de vacances signifie",
+          "vacation_over_away": "Les vacances priment sur Absent",
           "vacation_forced_home": "Vacances aussi pour les pièces réglées sur Maison",
           "reset_preset": "Quitter les préréglages du thermostat",
           "admin_only": "Afficher le panneau uniquement aux administrateurs"
@@ -26,9 +27,10 @@
         "data_description": {
           "presence_entity": "Choisit entre les programmes Maison et Absent lorsque le mode de présence est Auto. Une zone compte comme absente quand personne n'y est ; une personne, un suivi d'appareil ou un groupe quand il n'est pas à la maison ; un capteur binaire ou un booléen d'entrée quand il est désactivé, ou activé si réglé ainsi ci-dessous.",
           "presence_on_state": "S'applique uniquement à un capteur binaire ou un booléen d'entrée ; ignoré pour les autres entités. Choisissez Absent pour un capteur activé quand personne n'est à la maison, par ex. un interrupteur vacances.",
-          "vacation_entity": "Décide si aujourd'hui est un jour de vacances quand le mode vacances est sur Auto : un capteur binaire, un booléen d'entrée ou un calendrier (activé pendant un événement). Les jours de vacances, les pièces qui ont un programme Vacances l'utilisent au lieu de leur programme Maison. Laissez vide pour n'activer les vacances qu'à la main.",
+          "vacation_entity": "Décide si aujourd'hui est un jour de vacances quand le mode vacances est sur Auto : un capteur binaire, un booléen d'entrée ou un calendrier (activé pendant un événement). Ce qui s'applique les jours de vacances se règle avec les options ci-dessous. Laissez vide pour n'activer les vacances qu'à la main.",
           "vacation_on_state": "Choisissez Jour ouvré pour un capteur activé les jours ouvrés, comme celui de l'intégration Workday. Chaque jour de repos, week-ends compris, compte alors comme jour de vacances.",
-          "vacation_forced_home": "Si désactivé, les pièces dont la présence est réglée sur Maison gardent leur programme Maison les jours de vacances. Les pièces réglées sur Absent utilisent toujours leur programme Absent.",
+          "vacation_over_away": "Désactivé : les jours de vacances sont des jours à la maison et le programme Vacances remplace seulement le programme Maison. Absent garde la priorité et les pièces sans programme Vacances suivent Maison/Absent comme d'habitude. Activé : comme le mode vacances de Tado, pour les jours où personne n'est là. Tant que les vacances sont actives, les pièces ayant un programme Vacances l'utilisent et toutes les autres leur programme Absent, que quelqu'un soit là ou non et quel que soit le réglage de présence des pièces.",
+          "vacation_forced_home": "Seulement tant que les vacances ne priment pas sur Absent. Si désactivé, les pièces dont la présence est réglée sur Maison gardent leur programme Maison les jours de vacances. Les pièces réglées sur Absent utilisent toujours leur programme Absent.",
           "reset_preset": "Avant de fixer une température programmée, un préréglage actif (par ex. confort, éco) est remis sur aucun, pour que le thermostat ne garde pas ou ne rétablisse pas plus tard sa température. Sur les thermostats sans préréglage « aucun », seul absent est quitté.",
           "admin_only": "Les utilisateurs non administrateurs peuvent voir les programmes mais jamais les modifier."
         }
@@ -157,7 +159,7 @@
         },
         "vacation": {
           "name": "Programme Vacances",
-          "description": "Le programme hebdomadaire utilisé au lieu du programme Maison les jours de vacances. null le supprime."
+          "description": "Le programme hebdomadaire des jours de vacances, voir les options de vacances. null le supprime."
         }
       }
     }

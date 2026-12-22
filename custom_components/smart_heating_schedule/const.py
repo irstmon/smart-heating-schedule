@@ -27,6 +27,7 @@ CONF_RESET_PRESET: Final = "reset_preset"
 CONF_VACATION_ENTITY: Final = "vacation_entity"
 CONF_VACATION_ON_STATE: Final = "vacation_on_state"
 CONF_VACATION_FORCED_HOME: Final = "vacation_forced_home"
+CONF_VACATION_OVER_AWAY: Final = "vacation_over_away"
 DEFAULT_PRESENCE_ENTITY: Final = "zone.home"
 PRESENCE_DOMAINS: Final = [
     "zone",
@@ -41,7 +42,8 @@ PRESENCE_DEBOUNCE: Final = 5
 PROFILE_HOME: Final = "home"
 PROFILE_AWAY: Final = "away"
 PROFILES: Final = [PROFILE_HOME, PROFILE_AWAY]
-# Used instead of home on vacation days, by rooms that have a vacation schedule.
+# Used on vacation days by rooms that have a vacation schedule: instead of
+# home, or instead of home and away when vacation takes priority over away.
 PROFILE_VACATION: Final = "vacation"
 PROFILES_WITH_VACATION: Final = [PROFILE_HOME, PROFILE_VACATION, PROFILE_AWAY]
 

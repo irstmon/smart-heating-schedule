@@ -19,6 +19,7 @@
           "presence_on_state": "«Encendido» del sensor binario significa",
           "vacation_entity": "Entidad de vacaciones",
           "vacation_on_state": "«Encendido» de la entidad de vacaciones significa",
+          "vacation_over_away": "Vacaciones tienen prioridad sobre Fuera",
           "vacation_forced_home": "Vacaciones también para habitaciones fijadas en En casa",
           "reset_preset": "Salir de los presets del termostato",
           "admin_only": "Mostrar el panel solo a los administradores"
@@ -26,9 +27,10 @@
         "data_description": {
           "presence_entity": "Decide entre los horarios En casa y Fuera cuando el modo de presencia es Auto. Una zona cuenta como fuera cuando no hay nadie en ella; una persona, un rastreador de dispositivo o un grupo cuando no está en casa; un sensor binario o un booleano de entrada cuando está apagado, o encendido si se configura así abajo.",
           "presence_on_state": "Solo se aplica a un sensor binario o un booleano de entrada; se ignora para otras entidades. Elige Fuera para un sensor que está encendido cuando no hay nadie en casa, p. ej. un interruptor de vacaciones.",
-          "vacation_entity": "Decide si hoy es un día de vacaciones mientras el modo vacaciones está en Auto: un sensor binario, un booleano de entrada o un calendario (activo mientras dura un evento). En días de vacaciones, las habitaciones con horario Vacaciones lo usan en lugar del horario En casa. Déjalo vacío para activar las vacaciones solo a mano.",
+          "vacation_entity": "Decide si hoy es un día de vacaciones mientras el modo vacaciones está en Auto: un sensor binario, un booleano de entrada o un calendario (activo mientras dura un evento). Lo que ocurre en días de vacaciones se ajusta con las opciones de abajo. Déjalo vacío para activar las vacaciones solo a mano.",
           "vacation_on_state": "Elige Día laborable para un sensor que está encendido los días laborables, como el de la integración Workday. Así cada día libre, incluidos los fines de semana, cuenta como día de vacaciones.",
-          "vacation_forced_home": "Si está desactivado, las habitaciones con la presencia fijada en En casa mantienen su horario En casa en días de vacaciones. Las fijadas en Fuera siempre usan su horario Fuera.",
+          "vacation_over_away": "Desactivado: los días de vacaciones son días en casa y el horario Vacaciones solo sustituye al horario En casa. Fuera sigue teniendo prioridad y las habitaciones sin horario Vacaciones siguen En casa/Fuera como siempre. Activado: como el modo vacaciones de Tado, para días sin nadie en casa. Mientras las vacaciones estén activas, las habitaciones con horario Vacaciones lo usan y todas las demás su horario Fuera, haya alguien en casa o no y sea cual sea la presencia ajustada en las habitaciones.",
+          "vacation_forced_home": "Solo mientras las vacaciones no tengan prioridad sobre Fuera. Si está desactivado, las habitaciones con la presencia fijada en En casa mantienen su horario En casa en días de vacaciones. Las fijadas en Fuera siempre usan su horario Fuera.",
           "reset_preset": "Antes de fijar una temperatura programada, un preset activo (p. ej. confort, eco) se cambia a ninguno, para que el termostato no mantenga ni restaure después la temperatura del preset. En termostatos sin el preset «ninguno» solo se sale de ausente.",
           "admin_only": "Los usuarios que no son administradores pueden ver los horarios, pero nunca cambiarlos."
         }
@@ -157,7 +159,7 @@
         },
         "vacation": {
           "name": "Horario Vacaciones",
-          "description": "El horario semanal que se usa en lugar del horario En casa en días de vacaciones. null lo elimina."
+          "description": "El horario semanal para días de vacaciones; ver las opciones de vacaciones. null lo elimina."
         }
       }
     }

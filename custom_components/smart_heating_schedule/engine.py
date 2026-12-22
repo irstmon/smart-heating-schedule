@@ -40,6 +40,7 @@ from .const import (
     CONF_VACATION_ENTITY,
     CONF_VACATION_FORCED_HOME,
     CONF_VACATION_ON_STATE,
+    CONF_VACATION_OVER_AWAY,
     DEFAULT_PRESENCE_ENTITY,
     DOMAIN,
     EVENT_BLOCK_STARTED,
@@ -106,10 +107,13 @@ class ScheduleEngine:
             CONF_VACATION_ON_STATE, VACATION_ON_VACATION
         )
         self.vacation_forced_home: bool = entry.options.get(CONF_VACATION_FORCED_HOME, True)
+        # Like Tado's holiday mode: vacation applies whether anyone is home or not.
+        self.vacation_over_away: bool = entry.options.get(CONF_VACATION_OVER_AWAY, False)
         # The house's home or away, from presence alone.
         self.presence_profile: str = PROFILE_HOME
         # The house's profile: presence_profile, or vacation on a vacation day
-        # at home. Rooms can have their own, see ``profiles``.
+        # (at home, unless vacation takes priority over away). Rooms can have
+        # their own, see ``profiles``.
         self.profile: str = PROFILE_HOME
         self.profiles: dict[str, str] = {}
         self.segments: dict[str, Segment] = {}
@@ -228,7 +232,8 @@ class ScheduleEngine:
         self.presence_profile = self._compute_profile()
         self.profile = (
             PROFILE_VACATION
-            if self.presence_profile == PROFILE_HOME and self.vacation_active
+            if self.vacation_active
+            and (self.vacation_over_away or self.presence_profile == PROFILE_HOME)
             else self.presence_profile
         )
 
@@ -244,10 +249,15 @@ class ScheduleEngine:
 
         A room set to home or away gets that. Otherwise the house's manual
         Home/Away applies, and on Auto the room follows its own presence
-        entity if it has one, else the house's. On a vacation day, home
-        becomes vacation for rooms with a vacation schedule (for rooms set to
-        home only if ``vacation_forced_home``).
+        entity if it has one, else the house's.
+
+        On a vacation day, home becomes vacation for rooms with a vacation
+        schedule (for rooms set to home only if ``vacation_forced_home``).
+        With ``vacation_over_away`` vacation wins over everything instead:
+        rooms with a vacation schedule use it, the others their away schedule.
         """
+        if self.vacation_over_away and self.vacation_active:
+            return PROFILE_VACATION if room.vacation is not None else PROFILE_AWAY
         forced = self.store.room_presence.get(room.entity_id)
         if forced:
             profile = forced
@@ -838,6 +848,7 @@ class ScheduleEngine:
                 "active": self.vacation_active,
                 "entity_id": self.vacation_entity,
                 "detected": self.detected_vacation,
+                "over_away": self.vacation_over_away,
             },
             "rooms": [
                 {

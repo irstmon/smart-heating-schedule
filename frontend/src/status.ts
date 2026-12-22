@@ -1,7 +1,7 @@
 import { formatIsoTime } from "./format";
 import type { Localize } from "./localize";
 import { formatTemperature } from "./temperature";
-import type { HassEntity, Room } from "./types";
+import type { HassEntity, PanelState, Profile, Room } from "./types";
 
 export interface StatusText {
   text: string;
@@ -70,4 +70,15 @@ export const manualChangeText = (
     parts.push(localize(room.manual_change === "hold" ? "room.overridden_restore" : "room.overridden_hold"));
   }
   return parts.join(" ");
+};
+
+/**
+ * The profile a room following the house uses: on a vacation day, rooms
+ * without a vacation schedule use home, or away when vacation takes priority
+ * over away.
+ */
+export const houseProfileFor = (state: PanelState, room: Room): Profile => {
+  const profile = state.presence.profile;
+  if (profile !== "vacation" || room.vacation) return profile;
+  return state.vacation.over_away ? "away" : "home";
 };

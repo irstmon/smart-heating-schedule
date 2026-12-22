@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import { localizer } from "../src/localize";
-import { manualChangeText } from "../src/status";
-import type { HassEntity, Room, WeekSchedule } from "../src/types";
+import { houseProfileFor, manualChangeText } from "../src/status";
+import type { HassEntity, PanelState, Room, WeekSchedule } from "../src/types";
 
 const week = { days: {} } as unknown as WeekSchedule;
 const options = { unit: "°C", step: 0.5, h12: false, language: "en", timeZone: "Europe/Berlin" };
@@ -89,5 +89,24 @@ describe("manual change text", () => {
     expect(manualChangeText(room(20, null), undefined, localize, options)).toBe(
       "It holds until the schedule changes.",
     );
+  });
+});
+
+describe("house profile for a room", () => {
+  const state = (profile: "home" | "vacation" | "away", over_away: boolean) =>
+    ({
+      presence: { profile },
+      vacation: { over_away },
+    }) as unknown as PanelState;
+  const withVacation = { ...room(20, null), vacation: week };
+
+  it("is the house's profile for rooms with a vacation schedule", () => {
+    expect(houseProfileFor(state("vacation", false), withVacation)).toBe("vacation");
+    expect(houseProfileFor(state("away", false), withVacation)).toBe("away");
+  });
+
+  it("is home or away on vacation days for rooms without one", () => {
+    expect(houseProfileFor(state("vacation", false), room(20, null))).toBe("home");
+    expect(houseProfileFor(state("vacation", true), room(20, null))).toBe("away");
   });
 });

@@ -127,27 +127,30 @@ Rooms can also have their own presence, in their [room settings](#room-settings)
 1. A room set to **Home** or **Away** always uses that schedule.
 2. Otherwise the house's **Home** or **Away** applies, so setting the house to Away (for example for a holiday) still switches every room that follows the house.
 3. On **Auto**, a room with its own presence entity follows that entity; other rooms follow the house's presence entity.
-4. On a [vacation day](#vacation), a room that is home and has a vacation schedule uses its vacation schedule instead.
+4. On a [vacation day](#vacation), a room that is home and has a vacation schedule uses its vacation schedule instead. If vacation takes priority over away, vacation wins over all of the above.
 
 The **Binary sensor "on" means** option applies to the rooms' presence entities as well.
 
 ### Vacation
 
-Each thermostat can have a **Vacation** schedule in addition to Home and Away, for example to heat the bathroom later in the morning on days you don't have to get up early. On a vacation day it replaces the home schedule. Away always wins, so while you are away on vacation the away schedule is used. Rooms without a vacation schedule keep their home schedule on vacation days and get no extra commands.
+Each thermostat can have a **Vacation** schedule in addition to Home and Away. What a vacation day does depends on **Vacation takes priority over away** under **Settings → Devices & services → Smart Heating Schedule → Configure**:
 
-To create one, open a thermostat, choose **Vacation** in the Home | Vacation | Away switch and select **Create vacation schedule**: it starts as a copy of the home schedule. **Remove vacation schedule** at the bottom deletes it again.
+- **Off** (default), for vacation days at home, for example to heat the bathroom later in the morning on days you don't have to get up early: the vacation schedule replaces only the home schedule. Away still wins, so while you are away the away schedule is used. Rooms without a vacation schedule keep their home schedule on vacation days and get no extra commands.
+- **On**, like Tado's holiday mode, for days nobody is home: while vacation is on, rooms with a vacation schedule use it and all other rooms their away schedule, whether anyone is home or not, and also for rooms whose presence is set to Home or Away.
+
+To create one, open a thermostat, choose **Vacation** in the Home | Vacation | Away switch and select **Create vacation schedule**: it starts as a copy of the home schedule, or of the away schedule if vacation takes priority over away. **Remove vacation schedule** at the bottom deletes it again.
 
 The **Vacation** control next to Presence, also available as the entity `select.smart_heating_schedule_vacation_mode`, has three modes:
 
 - **Auto**: follows the vacation entity, chosen under **Settings → Devices & services → Smart Heating Schedule → Configure**:
   - a `binary_sensor` or `input_boolean`: a vacation day while it is `on`
   - a `calendar`: a vacation day while an event is running, e.g. a calendar with your holidays
-  - for a sensor that is `on` on workdays, such as the one of the [Workday](https://www.home-assistant.io/integrations/workday/) integration, set **Vacation entity "on" means** to **Workday**. Every day off then counts as a vacation day, weekends and public holidays included, so give the weekend days of the vacation schedule the blocks of the home schedule if they should stay the same.
+  - for a sensor that is `on` on workdays, such as the one of the [Workday](https://www.home-assistant.io/integrations/workday/) integration, set **Vacation entity "on" means** to **Workday**. Every day off then counts as a vacation day, weekends and public holidays included, so give the weekend days of the vacation schedule the blocks of the home schedule if they should stay the same. This suits vacation days at home, not vacation taking priority over away.
 
   Without a vacation entity, Auto never switches to vacation. While the entity is unknown or unavailable, it is not a vacation day.
 - **On** / **Off**: forces a vacation day or a normal day.
 
-Rooms whose presence is set to **Home** in their room settings use their vacation schedule as well. To keep their home schedule on vacation days, turn off **Vacation also for rooms set to Home** under Configure. Rooms set to **Away** always use their away schedule.
+While vacation does not take priority over away, rooms whose presence is set to **Home** in their room settings use their vacation schedule as well. To keep their home schedule on vacation days, turn off **Vacation also for rooms set to Home** under Configure. Rooms set to **Away** then always use their away schedule.
 
 ### Devices with their own built-in schedule
 

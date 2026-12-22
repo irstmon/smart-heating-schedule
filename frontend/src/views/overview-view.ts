@@ -25,7 +25,7 @@ import { uses12h, zonedTime } from "../format";
 import { areaName, entityName, fireEvent, navigate, safeCustomElement, showToast } from "../ha";
 import type { Localize } from "../localize";
 import { blocksForWeekday, weekFor } from "../schedule";
-import { manualChangeText, roomStatusText } from "../status";
+import { houseProfileFor, manualChangeText, roomStatusText } from "../status";
 import { renderSwitch, sharedStyles, toolbarStyles } from "../styles";
 import { formatTemperature, limitsFor, roomTemperature } from "../temperature";
 import type { HomeAssistant, PanelState, PresenceMode, Profile, Room, VacationMode } from "../types";
@@ -307,11 +307,8 @@ export class OverviewView extends LitElement {
     });
     const current = roomTemperature(this.hass.states, room, unit);
     const area = areaName(this.hass, room.entity_id);
-    // Rooms that don't use the house's profile say which one they use. On a
-    // vacation day, rooms without a vacation schedule use home as expected.
-    const houseProfile = this.state.presence.profile;
-    const expected = houseProfile === "vacation" && !room.vacation ? "home" : houseProfile;
-    const ownProfile = room.presence !== "house" || profile !== expected;
+    // Rooms that don't use the house's profile say which one they use.
+    const ownProfile = room.presence !== "house" || profile !== houseProfileFor(this.state, room);
     const open = () => navigate(`${this.prefix}/room/${room.entity_id}`);
 
     return html`<ha-card class="room ${room.enabled ? "" : "disabled"}">
